@@ -1,0 +1,209 @@
+.editor:has(.rich-tools) {
+  container: rich-editor / inline-size;
+}
+.rich-tools,
+.rich-tools > div {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rich-tools {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 3px 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: #f6f9f7;
+}
+.rich-tools > div + div::before {
+  content: '';
+  height: 15px;
+  border-left: 1px solid #dce6df;
+  margin-right: 5px;
+}
+.rich-tools button {
+  width: 30px;
+  height: 29px;
+  color: #465e52;
+  border-radius: 6px;
+}
+.rich-tools button:is([aria-pressed='true'], :hover:not(:disabled)) {
+  background: #daefe4;
+  color: var(--dark);
+}
+.rich-tools button.rich-cover {
+  width: auto;
+  padding: 0 8px;
+  margin-left: auto;
+  color: var(--green);
+}
+.rich-table-controls {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: safe center;
+  align-items: center;
+  padding: 5px;
+  gap: 3px;
+  border-top: 1px solid var(--line);
+  scrollbar-width: thin;
+  overflow-x: auto;
+  background: #f6f9f7;
+}
+.rich-table-controls button {
+  width: auto;
+  height: 26px;
+  font-size: 12px;
+  padding: 0 8px;
+}
+.rich-table-controls button:hover {
+  background: #daefe4;
+}
+.rich-viewport {
+  flex: 1 1 auto;
+  height: calc(100dvh - 436px);
+  min-height: 310px;
+  resize: vertical;
+  overscroll-behavior: contain;
+}
+.rich-input.ProseMirror {
+  position: relative;
+  min-height: 100%;
+  padding: 18px 22px;
+  font-size: 15px;
+  outline: none;
+  caret-color: var(--green);
+  cursor: text;
+}
+.rich-viewport.is-empty .rich-input > p:first-child::before {
+  content: '输入卡片内容，或粘贴 Markdown…';
+  float: left;
+  pointer-events: none;
+  height: 0;
+  color: var(--muted);
+}
+.rich-input .tiptap-mathematics-render {
+  cursor: pointer;
+  border-radius: 6px;
+}
+.rich-input .tiptap-mathematics-render:is(:hover, .ProseMirror-selectednode) {
+  background: #e6f6ee;
+  outline: 2px solid #9dd6bc;
+}
+.rich-input [data-type='block-math'] {
+  margin: 11px 0;
+  padding: 17px 15px;
+  border: 1px solid #e8efeb;
+  border-radius: 11px;
+  background: #f6f9f7;
+  overflow-x: auto;
+  text-align: center;
+}
+.rich-input .katex-display {
+  margin: 0;
+}
+.rich-input .katex-display > .katex {
+  display: inline-block;
+  font-size: 1.32em;
+}
+.rich-input [data-type='inline-math'] .katex {
+  font-size: 1.1em;
+}
+.rich-input .tableWrapper {
+  margin: 10px 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.rich-input .tableWrapper table {
+  display: table;
+  table-layout: fixed;
+}
+.rich-input .tableWrapper :is(td, th) {
+  width: auto;
+  min-width: 70px;
+  padding: 7px 10px;
+  position: relative;
+}
+.rich-input :is(th, td) p {
+  margin: 0;
+}
+.rich-input .selectedCell::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: #3aba8d26;
+}
+.modal.formula-dialog {
+  width: min(440px, 94vw);
+}
+.formula-choice {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 13px;
+}
+.formula-choice button {
+  padding: 6px 10px;
+  font-size: 13px;
+  color: #697e74;
+}
+.formula-choice button[aria-pressed='true'] {
+  color: var(--dark);
+  background: var(--light);
+}
+.formula-dialog textarea {
+  width: 100%;
+  min-height: 95px;
+  padding: 12px;
+  font:
+    15px/1.5 Consolas,
+    monospace;
+  resize: vertical;
+}
+.formula-output {
+  margin-top: 14px;
+  background: #f6f9f7;
+  color: #52665d;
+  border-radius: 10px;
+  padding: 20px 14px;
+  text-align: center;
+  overflow: auto;
+}
+.formula-output .katex-display {
+  margin: 0;
+}
+@container rich-editor (width < 615px) {
+  .rich-tools {
+    padding: 6px;
+    gap: 2px 4px;
+  }
+  .rich-tools button {
+    width: 27px;
+    height: 29px;
+  }
+  .rich-tools > div + div::before {
+    margin-right: 1px;
+  }
+}
+@container rich-editor (width < 440px) {
+  .rich-input.ProseMirror {
+    padding: 12px;
+  }
+}
+@container rich-editor (320px < width < 540px) {
+  .rich-tools::before {
+    content: '';
+    flex-basis: 100%;
+    order: 1;
+  }
+  .rich-tools > div {
+    flex-grow: 1;
+    justify-content: space-evenly;
+  }
+  .rich-tools > div:nth-child(n + 4),
+  .rich-tools > .rich-cover {
+    order: 2;
+  }
+  .rich-tools > div:nth-child(4)::before {
+    display: none;
+  }
+}

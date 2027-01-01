@@ -1,0 +1,421 @@
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
+import { Highlighter, Eraser, Bold, Sigma, Table2, Heading2, List } from 'lucide-react'
+import { renderMarkdown } from './markdown'
+import { RichText } from './RichText'
+import {
+  addMask,
+  changeSource,
+  formulaSpan,
+  indexText,
+  markDocument,
+  plain,
+  selectedSpan,
+  updateAnswers,
+  type FaceData,
+} from './document'
+import type { Span } from './rebase'
+
+type ReadProps = {
+  face: FaceData
+  change: (face: FaceData) => void
+  toggle: (id: string) => void
+  shown: Set<string>
+  active?: string
+}
+type Tool = { x: number; y: number; pos?: Span; remove?: string; equation?: boolean }
+
+export function Content({ face, change, toggle, shown, active }: ReadProps) {
+  const root = useRef<HTMLDivElement>(null)
+  const [tool, show] = useState<Tool | null>(null)
+  const html = useMemo(() => renderMarkdown(face.source), [face.source])
+
+  useLayoutEffect(() => {
+    const node = root.current!
+    node.innerHTML = html
+    for (const table of node.querySelectorAll('table')) {
+      const viewport = document.createElement('div')
+      viewport.className = 'table-viewport'
+      table.replaceWith(viewport)
+      viewport.append(table)
+    }
+    markDocument(node, face.masks)
+    show(null)
+  }, [html, face.masks])
+  useLayoutEffect(() => {
+    updateAnswers(root.current!, shown, active)
+  }, [html, face.masks, shown, active])
+  useEffect(() => {
+    if (active)
+      root.current
+        ?.querySelector<HTMLElement>('.focused')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
+  }, [active])
+  useEffect(() => {
+    const element = root.current!
+    const check = () => {
+      const selection = window.getSelection()
+      if (!selection || selection.isCollapsed || !selection.rangeCount) return
+      const range = selection.getRangeAt(0)
+      const pos = selectedSpan(element, range)
+      if (!pos) return
+      const r = range.getBoundingClientRect()
+      const covered = face.masks.find((m) => m.start <= pos.start && m.end >= pos.end)
+      show({
+        x: r.x + r.width / 2,
+        y: Math.max(0, Math.min(window.innerHeight - 10, r.y)),
+        pos,
+        remove: covered?.id,
+      })
+    }
+    const close = (e: Event) => {
+      if (!(e.target instanceof Element && e.target.closest('.selection-tool'))) show(null)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') show(null)
+      if (e.key === 'Shift') check()
+    }
+    let timer = 0
+    const delayed = () => {
+      clearTimeout(timer)
+      timer = window.setTimeout(check, 120)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('pointerup', check)
+    document.addEventListener('selectionchange', delayed)
+    document.addEventListener('keyup', onKey)
+    document.addEventListener('scroll', close, true)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('pointerup', check)
+      document.removeEventListener('selectionchange', delayed)
+      document.removeEventListener('keyup', onKey)
+      document.removeEventListener('scroll', close, true)
+    }
+  }, [face])
+  const remove = (id: string) => change({ ...face, masks: face.masks.filter((m) => m.id !== id) })
+  const apply = () => {
+    document.getSelection()?.removeAllRanges()
+    show(null)
+    if (tool?.remove) remove(tool.remove)
+    else if (tool?.pos) change({ ...face, masks: addMask(face.masks, tool.pos) })
+  }
+  return (
+    <>
+      <div
+        className="prose"
+        ref={root}
+        onClick={(e) => {
+          const target = e.target as Element
+          const mask = target.closest<HTMLElement>('[data-mask]')?.dataset.mask
+          if (mask) e.preventDefault()
+          if (!window.getSelection()?.isCollapsed) return
+          if (mask) {
+            if (e.shiftKey) remove(mask)
+            else toggle(mask)
+            return
+          }
+          const eq = target.closest('[data-tex]')
+          if (!eq) return
+          e.preventDefault()
+          const pos = formulaSpan(root.current!, eq)
+          if (pos) show({ pos, x: e.clientX, y: e.clientY, equation: true })
+        }}
+        onKeyDown={(e) => {
+          const mask = (e.target as HTMLElement).dataset.mask
+          if (mask && [' ', 'Enter'].includes(e.key)) {
+            e.preventDefault()
+            toggle(mask)
+          }
+        }}
+        onContextMenu={(e) => {
+          const id = (e.target as Element).closest<HTMLElement>('[data-mask]')?.dataset.mask
+          if (id) {
+            e.preventDefault()
+            show({ remove: id, x: e.clientX, y: e.clientY })
+          }
+        }}
+      />
+      {tool &&
+        createPortal(
+          <button
+            className="selection-tool"
+            style={{
+              left: Math.max(80, Math.min(innerWidth - 80, tool.x)),
+              top: tool.y < 60 ? tool.y + 36 : tool.y - 49,
+            }}
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={apply}
+          >
+            {tool.remove ? (
+              <>
+                <Eraser />
+                移除遮盖
+              </>
+            ) : (
+              <>
+                <Highlighter />
+                {tool.equation ? '遮盖公式' : '添加遮盖'}
+              </>
+            )}
+          </button>,
+          document.body,
+        )}
+    </>
+  )
+}
+
+// Locate selected Markdown by inserting two sentinels during a temporary
+// render. Fall back to whole formula bounds when the selection is inside TeX.
+function sourceSpan(source: string, a: number, b: number) {
+  const original = plain(source)
+  const sentinel = plain(source.slice(0, a) + '\ue000' + source.slice(a, b) + '\ue001' + source.slice(b))
+  const start = sentinel.indexOf('\ue000'),
+    end = sentinel.indexOf('\ue001') - 1
+  if (start >= 0 && end > start && sentinel.replace(/[\ue000\ue001]/g, '') === original) return { start, end }
+  const root = document.createElement('div')
+  root.innerHTML = renderMarkdown(source)
+  let cursor = 0
+  for (const eq of root.querySelectorAll<HTMLElement>('[data-tex]')) {
+    const tex = eq.dataset.tex!
+    const offset = source.indexOf(tex, cursor)
+    if (offset < 0) continue
+    cursor = offset + tex.length
+    if (a >= offset - 2 && b <= cursor + 2) {
+      const part = source.slice(a, b)
+      const pos = formulaSpan(root, eq)
+      if (!pos) break
+      if (a >= offset && b <= cursor) {
+        const formula = original.slice(pos.start, pos.end)
+        const sub = plain('$' + part + '$')
+        const k = formula.indexOf(sub)
+        if (k !== -1 && sub && formula.lastIndexOf(sub) === k)
+          return { start: pos.start + k, end: pos.start + k + sub.length }
+        if (a !== offset || b !== cursor) return
+      }
+      return pos
+    }
+  }
+  const sub = plain(source.slice(a, b))
+  const k = original.indexOf(sub)
+  if (k !== -1 && sub && original.lastIndexOf(sub) === k) return { start: k, end: k + sub.length }
+}
+
+export function Editor({
+  face,
+  change,
+  notice,
+  label,
+  preview,
+  sourceMode,
+  shown,
+  toggle,
+}: {
+  face: FaceData
+  preview: boolean
+  sourceMode: boolean
+  shown: Set<string>
+  toggle: (id: string) => void
+  change: (face: FaceData) => void
+  notice: (msg: string) => void
+  label: string
+}) {
+  const area = useRef<HTMLTextAreaElement>(null)
+  const base = useRef(face)
+  const viewport = useRef<HTMLDivElement>(null)
+  const marker = useRef<HTMLDivElement>(null)
+  const frame = useRef(0)
+  const anchor = useRef<[string, string]>(['', ''])
+  function drawCaret() {
+    cancelAnimationFrame(frame.current)
+    if (!viewport.current) return
+    frame.current = requestAnimationFrame(() => {
+      const box = viewport.current
+      const line = marker.current
+      const prose = box?.querySelector<HTMLElement>('.prose')
+      if (!box || !line || !prose) return
+      const [before, after] = anchor.current
+      const { parts, text } = indexText(prose)
+      const offset = locateCaret(text, before, after)
+      const part = parts.find((part) => part.end >= offset) || parts.at(-1)
+      line.hidden = true
+      if (!part) return
+      const range = document.createRange()
+      range.setStart(part.node, Math.max(0, Math.min(offset - part.start, part.node.length)))
+      range.collapse(true)
+      const r = range.getBoundingClientRect()
+      const bounds = box.getBoundingClientRect()
+      if (!r.height || r.left < bounds.left || r.left > bounds.right) return
+      line.style.left = r.left - bounds.left + box.scrollLeft + 'px'
+      line.style.top = r.top - bounds.top + box.scrollTop + 'px'
+      line.style.height = r.height + 'px'
+      line.hidden = false
+      if (r.bottom > bounds.bottom - 26 || r.top < bounds.top + 10)
+        box.scrollTop += r.top - bounds.top - bounds.height * 0.55
+    })
+  }
+  function caret(before: string, after: string) {
+    anchor.current = [before, after]
+    drawCaret()
+  }
+  function sourceCaret() {
+    const el = area.current
+    if (!el || !preview) return
+    const pos = el.selectionEnd
+    caret(plain(el.value.slice(0, pos)), plain(el.value.slice(pos)))
+  }
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  useLayoutEffect(() => {
+    if (preview && anchor.current.some(Boolean)) drawCaret()
+  }, [face, preview])
+  function replace(value: string) {
+    change(changeSource(base.current, value))
+  }
+  function insert(prefix: string, suffix = '', fallback = '') {
+    const el = area.current!
+    const { selectionStart: a, selectionEnd: b, value } = el
+    const inner = value.slice(a, b) || fallback
+    const next = value.slice(0, a) + prefix + inner + suffix + value.slice(b)
+    replace(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(a + prefix.length, a + prefix.length + inner.length)
+    })
+  }
+  function cover() {
+    const el = area.current!
+    const { selectionStart: a, selectionEnd: b, value } = el
+    if (!value.slice(a, b).trim()) {
+      notice('请先选中要遮盖的文字或公式')
+      el.focus()
+      return
+    }
+    const span = sourceSpan(value, a, b)
+    if (!span) {
+      notice('这个选区包含特殊语法，请在阅读视图中划选')
+      return
+    }
+    coverSpan(span)
+  }
+  function coverText(text: string, offset: number) {
+    const value = plain(face.source)
+    const start = nearest(value, text, offset)
+    if (!text.trim() || start < 0) {
+      notice('请先选中文字，复杂公式可在实时预览中划选')
+      return
+    }
+    coverSpan({ start, end: start + text.length })
+  }
+  function coverSpan(span: Span) {
+    const same = face.masks.find((m) => m.start === span.start && m.end === span.end)
+    const next = { ...face, masks: same ? face.masks.filter((m) => m !== same) : addMask(face.masks, span) }
+    change(next)
+    base.current = next
+    notice(same ? '已移除遮盖' : '已添加遮盖')
+  }
+  return (
+    <div className={preview ? 'editor-layout with-live' : 'editor-layout'}>
+      <div className="editor">
+        {sourceMode ? (
+          <>
+            <div className="editor-caption">Markdown 源码</div>
+            <div className="format" onMouseDown={(e) => e.preventDefault()}>
+              <button title="小标题" onClick={() => insert('### ', '', '小标题')}>
+                <Heading2 />
+              </button>
+              <button title="加粗" onClick={() => insert('**', '**', '加粗文字')}>
+                <Bold />
+              </button>
+              <button title="列表" onClick={() => insert('- ', '', '列表项')}>
+                <List />
+              </button>
+              <button title="数学公式" onClick={() => insert('$', '$', 'a^2+b^2=c^2')}>
+                <Sigma />
+              </button>
+              <button
+                title="表格"
+                onClick={() => insert('\n\n| 名称 | 含义 |\n| --- | --- |\n| 内容 | 说明 |\n\n')}
+              >
+                <Table2 />
+              </button>
+              <button onClick={cover} title="选中内容后添加或移除遮盖">
+                <Highlighter />
+                遮盖
+              </button>
+            </div>
+            <textarea
+              ref={area}
+              spellCheck={false}
+              aria-label={label + ' Markdown'}
+              placeholder={'在这里输入 Markdown 内容…\n\n支持 $行内公式$、$$独立公式$$ 和表格。'}
+              value={face.source}
+              onChange={(e) => {
+                replace(e.target.value)
+                sourceCaret()
+              }}
+              onSelect={sourceCaret}
+            />
+          </>
+        ) : (
+          <RichText
+            source={face.source}
+            onChange={replace}
+            label={label}
+            onCaret={caret}
+            onCover={coverText}
+          />
+        )}
+        <div className="editor-end">
+          <span>{sourceMode ? 'Markdown' : '富文本编辑'}</span>
+          <span>{face.masks.length} 处遮盖</span>
+        </div>
+      </div>
+      {preview && (
+        <div className="live-preview">
+          <div className="editor-caption">
+            实时预览<small>可直接划选遮盖</small>
+          </div>
+          <div className="live-scroll" ref={viewport}>
+            {face.source.trim() ? (
+              <Content
+                face={face}
+                change={(next) => {
+                  base.current = next
+                  change(next)
+                }}
+                shown={shown}
+                toggle={toggle}
+              />
+            ) : (
+              <span className="live-empty">输入内容后，这里会同步显示卡面。</span>
+            )}
+            <div className="preview-caret" ref={marker} hidden />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function nearest(value: string, needle: string, offset: number) {
+  if (!needle) return -1
+  let best = -1
+  for (let i = value.indexOf(needle); i >= 0; i = value.indexOf(needle, i + 1)) {
+    if (best < 0 || Math.abs(i - offset) < Math.abs(best - offset)) best = i
+    if (i >= offset) break
+  }
+  return best
+}
+function locateCaret(value: string, before: string, after: string) {
+  if (value.startsWith(before)) return before.length
+  if (!after || value.endsWith(after)) return Math.max(0, value.length - after.length)
+  for (const n of [32, 12, 5, 2, 1]) {
+    const left = before.slice(-n)
+    const i = nearest(value, left, before.length - left.length)
+    if (i >= 0) return i + left.length
+    const j = nearest(value, after.slice(0, n), before.length)
+    if (j >= 0) return j
+  }
+  return Math.min(before.length, value.length)
+}

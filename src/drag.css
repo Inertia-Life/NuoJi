@@ -1,0 +1,129 @@
+.folder-name,
+.listing {
+  cursor: grab;
+}
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  align-self: stretch;
+  flex-shrink: 0;
+  -webkit-touch-callout: none;
+}
+aside[data-dragging],
+aside[data-dragging] * {
+  cursor: grabbing !important;
+}
+aside[data-dragging] .folder-row .row-tools {
+  display: none;
+}
+aside[data-dragging] .folder-row .count {
+  display: inline-block;
+}
+aside[data-dragging] .moving {
+  opacity: 0.48;
+  background: #eff4f0;
+}
+aside[data-dragging] [data-drop='inside'] {
+  background: #d8f4e7;
+  color: #12684c;
+  box-shadow: inset 0 0 0 1.5px var(--green);
+  border-radius: 8px;
+}
+aside[data-dragging] [data-drop='blocked'] {
+  background: #fff0ed;
+  color: #a54e38;
+  box-shadow: inset 0 0 0 1px #ecbdb1;
+}
+aside[data-dragging] .tree-head {
+  min-height: 25px;
+  border-radius: 7px;
+}
+aside[data-dragging] .tree-head::after {
+  font-size: 11px;
+  color: var(--green);
+  margin-left: auto;
+  padding-right: 6px;
+}
+aside[data-dragging] .tree-head .mini {
+  display: none;
+}
+aside[data-dragging='cards'] .tree-head::after {
+  content: '拖到这里移至未分类';
+}
+aside[data-dragging='category'] .tree-head::after {
+  content: '拖到这里移至顶层';
+}
+.listing,
+.tree-item {
+  position: relative;
+}
+:is(.listing, .folder-row)[data-drop='before']::before,
+.listing[data-drop='after']::after,
+.tree-item:has(> .folder-row[data-drop='after'])::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 2px;
+  background: var(--green);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 1;
+}
+:is(.listing, .folder-row)[data-drop='before']::before {
+  top: 0;
+}
+.listing[data-drop='after']::after,
+.tree-item:has(> .folder-row[data-drop='after'])::after {
+  bottom: 0;
+}
+.drag-ghost:not([hidden]) {
+  position: fixed;
+  z-index: 40;
+  pointer-events: none;
+  display: block;
+  max-width: min(258px, 82vw);
+  box-shadow:
+    0 6px 20px #15443026,
+    0 2px 4px #1538220f;
+  padding: 9px 15px;
+  border: 1px solid #bedbcb;
+  border-radius: 10px;
+  background: #fcfffd;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  color: var(--dark);
+  font-size: 13px;
+  font-weight: 550;
+}
+.drag-ghost:not([hidden])::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 8px;
+}
+.drag-ghost[data-blocked='true'] {
+  color: #aa4227;
+  border-color: #f3c6bb;
+}
+.toggle-key {
+  font-size: 11px;
+  margin-left: -6px;
+}
+@media (max-width: 1100px) {
+  .tools .toggle-key {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .drag-handle {
+    padding-inline: 6px;
+    margin-inline: -6px;
+  }
+}

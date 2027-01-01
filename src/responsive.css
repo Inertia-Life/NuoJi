@@ -1,0 +1,586 @@
+.table-viewport {
+  border-radius: 10px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.prose .table-viewport table {
+  display: table;
+  overflow: hidden;
+}
+@media (max-height: 880px) and (min-width: 841px) {
+  :root {
+    --header: 62px;
+  }
+  .workspace {
+    padding-block: 20px 14px;
+  }
+  .toolbar {
+    margin-bottom: 13px;
+  }
+  .face {
+    padding-block: 24px 21px;
+  }
+  .paper-foot {
+    min-height: 48px;
+  }
+  .title-row {
+    margin: 12px 0;
+  }
+  .prose :is(h2, h3) {
+    margin: 16px 0 9px;
+  }
+  .prose .math-block {
+    padding-block: 13px;
+  }
+  .prose :is(th, td) {
+    padding-block: 7px;
+  }
+  .pagination {
+    padding-top: 18px;
+  }
+  .bucket,
+  .folder-row,
+  .listing {
+    height: 34px;
+  }
+  .section-head {
+    margin-top: 12px;
+  }
+  .add-card {
+    margin: 8px 0 4px;
+    height: 39px;
+  }
+  .side-divider {
+    margin-top: 11px;
+  }
+  .side-footer {
+    min-height: 52px;
+  }
+}
+@media (max-height: 795px) and (min-width: 841px) {
+  :root {
+    --header: 58px;
+  }
+  .workspace {
+    padding-block: 14px 10px;
+  }
+  .segment {
+    padding: 3px;
+  }
+  .toolbar {
+    margin-bottom: 11px;
+    min-height: 37px;
+  }
+  .face,
+  .dual .face {
+    padding-block: 20px 15px;
+  }
+  .prose :is(h2, h3) {
+    margin: 12px 0 7px;
+    font-size: 16px;
+  }
+  .prose {
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  .prose .math-block {
+    padding-block: 10px;
+    margin: 7px 0;
+  }
+  .prose .math-block .katex-display > .katex {
+    font-size: 1.22em;
+  }
+  .prose :is(th, td) {
+    padding-block: 5.5px;
+    font-size: 14px;
+  }
+  .prose td .answer {
+    padding-block: 2px;
+  }
+  .title-row {
+    margin: 9px 0;
+  }
+  .title-row h1 {
+    font-size: 26px;
+  }
+  .mascot {
+    width: 136px;
+    top: 11px;
+  }
+  .paper-foot {
+    min-height: 43px;
+  }
+  .pagination {
+    padding-top: 14px;
+  }
+  .pagination .page-button {
+    width: 35px;
+    height: 35px;
+  }
+  .bucket,
+  .folder-row,
+  .listing {
+    height: 32px;
+  }
+  .categories {
+    max-height: 29vh;
+  }
+  .project {
+    height: 37px;
+  }
+}
+@media (min-height: 980px) and (min-width: 1100px) {
+  :root {
+    --header: 76px;
+    --paper: 956px;
+    --sidebar: 288px;
+  }
+  .prose :is(h2, h3) {
+    margin-top: 24px;
+  }
+  .prose td,
+  .prose th {
+    padding-block: 10px;
+  }
+  .prose .math-block {
+    padding-block: 20px;
+  }
+  .face {
+    padding-block: 38px 35px;
+  }
+  .mascot {
+    width: 177px;
+  }
+  .toolbar {
+    margin-bottom: 22px;
+  }
+  .pagination {
+    padding-top: 32px;
+  }
+}
+@media (max-width: 1180px) {
+  :root {
+    --sidebar: 252px;
+  }
+  .workspace {
+    padding-inline: 3vw;
+  }
+  .face {
+    padding-inline: 32px;
+  }
+  .paper-foot {
+    margin-inline: 32px;
+  }
+  .dual .face {
+    padding-inline: 19px;
+  }
+  .prose :is(td, th) {
+    padding-inline: 14px;
+  }
+  .appbar {
+    padding-inline: 24px;
+  }
+  .side-upper {
+    padding-inline: 15px;
+  }
+  .card-list,
+  .categories {
+    padding-inline: 11px;
+  }
+  .app-actions {
+    gap: 12px;
+  }
+}
+@media (max-width: 1000px) {
+  .workspace {
+    padding-inline: 18px;
+  }
+  .face {
+    padding-inline: 23px;
+  }
+  .paper-foot {
+    margin-inline: 23px;
+  }
+  .tools > button {
+    padding-inline: 7px;
+  }
+  .tools > i {
+    margin: 0 2px;
+  }
+  .segment button {
+    padding-inline: 10px;
+  }
+  .toolbar {
+    font-size: 13px;
+  }
+  .prose {
+    font-size: 15px;
+  }
+  .mascot {
+    right: 21px;
+  }
+  .trail {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .appbar {
+    padding-inline: 17px;
+  }
+  .app-actions .primary {
+    min-width: 102px;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 840px) {
+  :root {
+    --header: 59px;
+    --sidebar: min(294px, 88vw);
+  }
+  .show-side {
+    display: flex;
+  }
+  .side-shell {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+  }
+  .drawer .side-shell {
+    display: block;
+  }
+  .drawer .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #193c2e4a;
+    z-index: 3;
+  }
+  .appbar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .workspace {
+    padding: 18px 18px 12px;
+  }
+  .toolbar {
+    margin-bottom: 14px;
+  }
+  .face {
+    padding-block: 22px;
+  }
+  .categories {
+    max-height: 27vh;
+  }
+  .side-footer {
+    min-height: 48px;
+  }
+  .bucket,
+  .folder-row,
+  .listing {
+    height: 35px;
+  }
+  .section-head {
+    margin-top: 13px;
+  }
+  .side-divider {
+    margin-top: 12px;
+  }
+  .mascot {
+    top: 13px;
+  }
+  .prose :is(th, td) {
+    padding: 7px 12px;
+  }
+  .paper-foot {
+    min-height: 47px;
+  }
+  .pagination {
+    padding-top: 16px;
+  }
+  .title-row h1 {
+    font-size: 25px;
+  }
+  .tools > button {
+    height: 35px;
+  }
+  .face-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+@media (max-width: 625px) {
+  :root {
+    --header: 56px;
+  }
+  .appbar {
+    gap: 5px;
+    padding-inline: 9px 12px;
+  }
+  .app-actions {
+    gap: 5px;
+  }
+  .app-actions .primary,
+  .app-actions .secondary {
+    height: 34px;
+    font-size: 13px;
+    min-width: auto;
+    padding-inline: 11px;
+    gap: 5px;
+  }
+  .app-actions .icon svg {
+    width: 19px;
+  }
+  .app-actions kbd,
+  .editing .app-actions .icon,
+  .trail > svg,
+  .trail > span,
+  .tools > i {
+    display: none;
+  }
+  .workspace,
+  .workspace:has(.dual) {
+    padding: 12px 10px;
+  }
+  .face {
+    padding: 19px 16px;
+  }
+  .title-row {
+    margin: 13px 0 9px;
+    padding-right: 88px;
+  }
+  .title-row h1 {
+    font-size: 23px;
+  }
+  .mascot {
+    width: 101px;
+    right: 11px;
+    top: 16px;
+  }
+  .prose {
+    line-height: 1.8;
+  }
+  .prose :is(h2, h3) {
+    margin: 15px 0 8px;
+    font-size: 16px;
+  }
+  .prose .math-block .katex-display > .katex {
+    font-size: 1.12em;
+  }
+  .prose .math-block {
+    margin: 8px 0;
+    padding: 13px 7px;
+  }
+  .prose tr > :is(th, td) {
+    font-size: 13px;
+    padding: 6px 7px;
+    min-width: 78px;
+  }
+  .prose tr > :is(th, td):last-child {
+    min-width: 124px;
+  }
+  .prose .answer {
+    padding: 2px 4px;
+    margin-inline: 1px;
+  }
+  .paper {
+    border-radius: 14px;
+  }
+  .paper-foot {
+    margin-inline: 15px;
+    font-size: 11px;
+    gap: 4px;
+    min-height: 44px;
+  }
+  .paper-foot span {
+    gap: 4px;
+  }
+  .paper-foot .dots,
+  .practice .paper-foot span {
+    display: none;
+  }
+  .practice .paper-foot {
+    justify-content: center;
+  }
+  .toolbar {
+    gap: 3px;
+    min-height: 35px;
+    margin-bottom: 11px;
+  }
+  .segment {
+    padding: 3px;
+  }
+  .segment button {
+    gap: 4px;
+    height: 30px;
+    padding-inline: 8px;
+  }
+  .segment button svg,
+  .tools > button svg {
+    width: 16px;
+    height: 16px;
+  }
+  .tools {
+    gap: 1px;
+  }
+  .tools > button {
+    font-size: 12px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+  .tools > button:not(.layout-toggle) span {
+    display: none;
+  }
+  .tools .icon {
+    width: 27px;
+  }
+  .tools button.layout-toggle {
+    padding-inline: 5px;
+  }
+  .dual .face {
+    padding: 16px 10px;
+  }
+  .dual .title-row {
+    gap: 2px;
+  }
+  .dual .title-row h1 {
+    font-size: 18px;
+  }
+  .dual .prose {
+    font-size: 14px;
+  }
+  .dual .flip {
+    font-size: 11px;
+  }
+  .dual .face-heading {
+    gap: 5px;
+  }
+  .dual .side-badge {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .dual .face-heading svg {
+    display: none;
+  }
+  .dual .prose .math-block .katex-display > .katex {
+    font-size: 1em;
+  }
+  .dual .prose .math-block {
+    text-align: left;
+  }
+  .dual .divider svg {
+    width: 16px;
+    height: 33px;
+  }
+  .dual .editor textarea {
+    font-size: 13px;
+    padding: 7px;
+  }
+  .dual .editor-end {
+    font-size: 10px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .dual .format {
+    padding: 6px;
+    gap: 1px;
+  }
+  .dual .format button {
+    min-width: 26px;
+  }
+  .dual .format button:last-child {
+    margin: 0;
+    padding: 0;
+  }
+  .title-input {
+    font-size: 16px;
+    height: 40px;
+  }
+  .pagination {
+    padding: 17px 0 5px;
+    gap: 13px;
+  }
+  .practice .pagination {
+    gap: 8px;
+  }
+  .pagination .step {
+    padding: 0 9px;
+    height: 35px;
+    font-size: 12px;
+    margin: 0;
+    gap: 2px;
+  }
+  .pagination span {
+    gap: 7px;
+    font-size: 14px;
+  }
+  .page-button {
+    height: 33px;
+    width: 33px;
+  }
+  .practice .studying {
+    font-size: 15px;
+    gap: 5px;
+  }
+  .studying .logo {
+    width: 34px;
+  }
+  .modal {
+    padding: 19px;
+  }
+  .modal .primary,
+  .modal .secondary {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 370px) {
+  .segment button svg,
+  .paper-foot span > svg,
+  .pagination .step svg,
+  .practice .progress {
+    display: none;
+  }
+  .tools {
+    margin-left: auto;
+  }
+}
+@media (pointer: coarse) {
+  .folder-row .row-tools {
+    display: flex;
+    margin-left: 3px;
+  }
+  .folder-row .count {
+    display: inline-block;
+  }
+}
+@media (max-height: 645px) {
+  aside {
+    overflow-y: auto;
+  }
+  .card-list {
+    min-height: 120px;
+  }
+  .section-head {
+    margin-block: 6px;
+  }
+  .categories {
+    min-height: 100px;
+  }
+  .brand {
+    height: 48px;
+  }
+  .add-card {
+    height: 36px;
+    margin-block: 2px;
+  }
+  .side-divider {
+    margin-top: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

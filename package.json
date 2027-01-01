@@ -1,0 +1,46 @@
+{
+  "name": "nuoji",
+  "version": "1.0.0",
+  "description": "糯记卡片 · 双面 Markdown 记忆卡",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "postbuild": "node scripts/package.mjs",
+    "preview": "vite preview",
+    "test:e2e": "node tests/offline.mjs",
+    "check": "npm test && npm run build && npm run test:e2e"
+  },
+  "type": "module",
+  "dependencies": {
+    "@tiptap/extension-mathematics": "^3.35.4",
+    "@tiptap/extension-table": "^3.35.4",
+    "@tiptap/markdown": "^3.35.4",
+    "@tiptap/pm": "^3.35.4",
+    "@tiptap/react": "^3.35.4",
+    "@tiptap/starter-kit": "^3.35.4",
+    "katex": "^0.18.10",
+    "lucide-react": "^1.98.0",
+    "markdown-it": "^15.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/katex": "^0.16.8",
+    "@types/markdown-it": "^14.2.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  },
+  "private": true,
+  "prettier": {
+    "singleQuote": true,
+    "semi": false,
+    "printWidth": 110
+  }
+}

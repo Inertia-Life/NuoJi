@@ -1,0 +1,370 @@
+.sort-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid #dce6df;
+  color: #40524a;
+  border-radius: 9px;
+  padding: 0 13px;
+  height: 38px;
+  font-size: 13px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.sort-field:hover,
+.sort-field:focus-within {
+  background: var(--light);
+  color: var(--green);
+}
+.sort-field select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}
+.sort-field.compact {
+  border: 0;
+  background: transparent;
+  margin-left: 4px;
+  color: #6c7973;
+  padding: 0;
+  justify-content: center;
+  height: 25px;
+  width: 25px;
+}
+.compact:hover {
+  background: #edf3ef;
+}
+.card-head {
+  letter-spacing: 0;
+}
+.card-head .multi {
+  padding-inline: 3px;
+}
+.grid-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 23px;
+  flex-wrap: wrap;
+}
+.grid-head .segment {
+  margin-right: auto;
+}
+.grid-head .segment button {
+  font-size: 14px;
+  height: 32px;
+}
+.workspace.show-grid,
+.workspace.live-mode,
+.editing .workspace {
+  padding-inline: clamp(20px, 3.3vw, 70px);
+}
+.workspace.live-mode .desk {
+  max-width: 1660px;
+}
+.editing .side-shell {
+  display: none;
+}
+.editing .appbar {
+  padding-inline: clamp(20px, 3.3vw, 70px);
+}
+.editing .preview-button:not(.on) {
+  background: none;
+  color: inherit;
+}
+.editing .tools .on {
+  color: var(--dark);
+  background: #e2f3e9;
+}
+.editing .face {
+  padding: 22px 28px 26px;
+}
+.editor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.editor-layout.with-live {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.editor-layout .editor,
+.live-preview {
+  height: max(365px, calc(100dvh - 310px));
+  min-width: 0;
+}
+.editor .format,
+.editor .editor-end,
+.editor-caption {
+  flex-shrink: 0;
+}
+.editor-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 42px;
+  border-bottom: 1px solid var(--line);
+  background: #f6f9f7;
+  padding: 8px 16px;
+  color: #3e594b;
+  font-size: 14px;
+  font-weight: 550;
+}
+.editor-caption small {
+  font-size: 12px;
+  font-weight: 400;
+  color: #82968c;
+}
+.editor textarea[spellcheck] {
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  resize: none;
+}
+.live-preview {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.live-scroll {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  position: relative;
+  padding: 18px 22px;
+  scrollbar-width: thin;
+  container-type: inline-size;
+}
+.live-empty {
+  color: #9ca7a0;
+  font-size: 15px;
+}
+.preview-caret {
+  position: absolute;
+  width: 2px;
+  background: #159766;
+  pointer-events: none;
+  animation: pulse-caret 1.1s steps(2, end) infinite;
+}
+@keyframes pulse-caret {
+  0%,
+  45%,
+  100% {
+    opacity: 0.92;
+  }
+  65%,
+  80% {
+    opacity: 0.27;
+  }
+}
+.editor-layout:not(:focus-within) .preview-caret {
+  visibility: hidden;
+}
+.live-preview .prose {
+  font-size: 15px;
+}
+.live-preview .prose :is(th, td) {
+  padding: 7px 11px;
+}
+@media (max-width: 1190px) {
+  .views button {
+    padding-inline: 10px;
+  }
+  .tools > button {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 1060px) {
+  .editor-layout {
+    gap: 14px;
+  }
+  .views button {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .editing .face {
+    padding-inline: 17px;
+  }
+  .live-scroll {
+    padding: 14px;
+  }
+  .sort-field:not(.compact) {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 940px) {
+  .views button svg {
+    display: none;
+  }
+}
+@media (max-width: 680px) {
+  .workspace.show-grid,
+  .editing .workspace {
+    padding-inline: 10px;
+  }
+  .editing .appbar {
+    padding-inline: 12px;
+  }
+  .grid-head {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .grid-head .segment button,
+  .grid-head button {
+    font-size: 13px;
+    padding-inline: 10px;
+    height: 34px;
+  }
+  .grid-head .segment button {
+    height: 29px;
+  }
+  .grid-head .sort-field:not(.compact) {
+    height: 34px;
+  }
+  .grid-head button svg,
+  .grid-head .sort-field span {
+    display: none;
+  }
+  .views button {
+    padding-inline: 9px;
+  }
+  .editing .toolbar {
+    flex-wrap: wrap;
+  }
+  .editing .toolbar .title-input {
+    flex-basis: 100%;
+    margin-bottom: 5px;
+  }
+  .editing .face {
+    padding: 14px 11px;
+  }
+  .editing .toolbar .tools {
+    margin-left: 0;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .editing .face-heading {
+    margin-bottom: 12px;
+  }
+  .editor-layout {
+    gap: 8px;
+  }
+  .live-scroll {
+    padding: 10px;
+  }
+  .editor-layout .editor,
+  .live-preview {
+    height: max(300px, calc(100dvh - 260px));
+  }
+  .editor-caption {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .editor-caption small {
+    display: none;
+  }
+  .editor-layout.with-live .editor-end {
+    font-size: 10px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .editor-layout.with-live .prose {
+    font-size: 14px;
+  }
+}
+@media (max-width: 420px) {
+  .views button {
+    padding-inline: 7px;
+  }
+  .grid-head button {
+    padding-inline: 7px;
+  }
+  .tools > button {
+    padding-inline: 6px;
+  }
+}
+@media (max-width: 360px) {
+  .views button {
+    padding-inline: 6px;
+  }
+  .tools > button {
+    padding-inline: 4px;
+  }
+  .tools .layout-toggle span {
+    display: none;
+  }
+  .grid-head {
+    gap: 4px;
+  }
+}
+.grid-card .grid-open {
+  cursor: grab;
+}
+.grid-card.moving {
+  opacity: 0.45;
+}
+.grid-card[data-drop='before'] {
+  box-shadow: -4px 0 var(--green);
+}
+.grid-card[data-drop='after'] {
+  box-shadow: 4px 0 var(--green);
+}
+.grid-card .grid-title.drag-handle {
+  display: block;
+}
+.editor-layout .rich-viewport {
+  min-height: 0;
+  resize: none;
+}
+.editor-layout .rich-tools {
+  max-height: 42%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.editor-layout .rich-input .tableWrapper table {
+  min-width: 340px;
+}
+.editor-layout .live-preview td .answer {
+  white-space: nowrap;
+}
+.editor-layout .live-preview .prose p .answer {
+  overflow-wrap: anywhere;
+}
+.editing .face .editor-layout .prose :is(th, td) {
+  font-size: 14px;
+}
+.listing-row {
+  position: relative;
+}
+.delete-row {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 25px;
+  height: 25px;
+  visibility: hidden;
+}
+.delete-row svg {
+  width: 15px;
+  height: 15px;
+}
+@media (hover: hover) {
+  aside:not([data-dragging]) .listing-row:is(:hover, :focus-within) .delete-row {
+    visibility: visible;
+  }
+  aside:not([data-dragging]) .listing-row:is(:hover, :focus-within) .listing {
+    padding-right: 38px;
+  }
+  aside:not([data-dragging]) .listing-row:is(:hover, :focus-within) .fav {
+    visibility: hidden;
+  }
+}
