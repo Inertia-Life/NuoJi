@@ -74,6 +74,32 @@
   caret-color: var(--green);
   cursor: text;
 }
+.rich-picture {
+  display: inline-block;
+  position: relative;
+  max-width: 100%;
+  vertical-align: middle;
+  line-height: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+}
+.rich-picture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  line-height: 1.6;
+}
+.rich-picture:is(:hover, .ProseMirror-selectednode) {
+  outline: 2px solid var(--green);
+}
+.rich-picture .rich-image-mask {
+  position: absolute;
+  pointer-events: none;
+  background: rgba(64, 194, 142, 0.32);
+  box-shadow: inset 0 0 0 1px #178e5f91;
+  border-radius: 3px;
+}
 .rich-viewport.is-empty .rich-input > p:first-child::before {
   content: '输入卡片内容，或粘贴 Markdown…';
   float: left;
@@ -189,7 +215,7 @@
     padding: 12px;
   }
 }
-@container rich-editor (320px < width < 540px) {
+@container rich-editor (330px < width < 540px) {
   .rich-tools::before {
     content: '';
     flex-basis: 100%;

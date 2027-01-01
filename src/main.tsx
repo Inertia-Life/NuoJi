@@ -33,8 +33,10 @@ import {
   Undo2,
   FlipHorizontal2,
 } from 'lucide-react'
-import { loadProjects, storageKey, inGroup, path, newCard, type Project, type Card, type Side } from './model'
-import { uid, type FaceData } from './document'
+import { inGroup, path, newCard, type Project, type Card, type Side } from './model'
+import { loadLibrary, saveLibrary } from './libraryStorage'
+import { uid, cleanImages, faceImages, maskIds, maskCount, type FaceData } from './document'
+import { ImagePanel } from './ImagePanel'
 import { Content, Editor } from './Content'
 import { Mascot, Logo } from './Mascot'
 import { Sidebar } from './Sidebar'
@@ -44,13 +46,15 @@ import { SyncButton, SyncDialog } from './SyncDialog'
 import { sortCards, type SortMode } from './sort'
 import { SortOptions, ViewOptions } from './ViewOptions'
 import { Dialogs, type Modal } from './Dialogs'
+import { CardNavigation } from './CardNavigation'
 import 'katex/dist/katex.min.css'
 import './styles.css'
 import './reading.css'
 import './responsive.css'
 import './views.css'
+import './practice.css'
 
-const initial = loadProjects()
+const initial = await loadLibrary()
 const prefKey = 'nuoji.preferences.v1'
 function prefs(): {
   project?: string
@@ -71,7 +75,11 @@ const mobile = () => window.matchMedia('(max-width: 840px)').matches
 const limit = (x: number) => Math.max(23, Math.min(77, x))
 const both: Side[] = ['front', 'back']
 function copyFace(face: FaceData): FaceData {
-  return { ...face, masks: face.masks.map((m) => ({ ...m, id: uid() })) }
+  return {
+    ...face,
+    masks: face.masks.map((m) => ({ ...m, id: uid() })),
+    imageMasks: face.imageMasks?.map((m) => ({ ...m, id: uid() })),
+  }
 }
 
 function App() {
@@ -98,6 +106,7 @@ function App() {
   const [ratio, setRatio] = useState(limit(Number(saved.split) || 50))
   const [side, setSide] = useState<Side>('front')
   const [practice, study] = useState(false)
+  const [image, setImage] = useState<{ side: Side; key: string }>()
   const [shown, reveal] = useState(new Set<string>())
   const [focus, highlight] = useState<string>()
   const [menu, more] = useState(false)
@@ -112,7 +121,13 @@ function App() {
     return ordered.filter(
       (c) =>
         inGroup(p, c, filter) &&
-        (!q || [c.title, c.front.source, c.back.source].some((s) => s.toLowerCase().includes(q))),
+        (!q ||
+          [c.title, c.front.source, c.back.source].some((s) =>
+            s
+              .replace(/data:image\/\w+;base64,[a-z0-9+/=]+/gi, '')
+              .toLowerCase()
+              .includes(q),
+          )),
     )
   }, [ordered, p, filter, query])
   const current = list.find((c) => c.id === cardId) || list[0]
@@ -120,7 +135,13 @@ function App() {
   const index = list.indexOf(current)
   const creating = draft && !p.cards.some((c) => c.id === draft.id)
   const sides: Side[] = split ? both : [side]
-  const masks = card ? sides.flatMap((s) => card[s].masks.map((m) => m.id)) : []
+  const picture = image && card && faceImages(card[image.side]).find((p) => p.key === image.key)
+  const regions =
+    image && card ? (card[image.side].imageMasks?.filter((m) => m.image === image.key) ?? []) : []
+  const masks = card ? sides.flatMap((s) => maskIds(card[s])) : []
+  const allIds = card ? both.flatMap((s) => maskIds(card[s])) : []
+  const hasHidden = allIds.some((id) => !shown.has(id))
+  const toggleLabel = hasHidden || !allIds.length ? '全部显示' : '全部遮盖'
   const count = masks.filter((id) => shown.has(id)).length
   const groups = path(p, card ? card.category : filter)
   const sidebarOpen = !practice && !draft
@@ -157,11 +178,17 @@ function App() {
   )
   useEffect(() => {
     if (initial.failed) return
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(projects))
-      fail(false)
-    } catch {
-      fail(true)
+    let active = true
+    void saveLibrary(projects).then(
+      () => {
+        if (active) fail(false)
+      },
+      () => {
+        if (active) fail(true)
+      },
+    )
+    return () => {
+      active = false
     }
   }, [projects])
   useEffect(() => {
@@ -204,6 +231,7 @@ function App() {
     }
   }, [draft?.id])
   useEffect(() => {
+    setImage(undefined)
     scroller.current?.scrollTo(0, 0)
     document.getSelection()?.removeAllRanges()
   }, [inGrid ? filter : card?.id, side, split, practice, !!draft, preview, inGrid])
@@ -287,7 +315,13 @@ function App() {
   function save() {
     if (!draft) return
     const title = draft.title.trim() || '未命名卡片'
-    const next = { ...draft, title, updatedAt: Date.now() }
+    const next = {
+      ...draft,
+      title,
+      front: cleanImages(draft.front),
+      back: cleanImages(draft.back),
+      updatedAt: Date.now(),
+    }
     if (creating) {
       update({ ...p, cards: [next, ...p.cards] })
     } else patch(next)
@@ -299,7 +333,11 @@ function App() {
     reveal(new Set())
     highlight(undefined)
     const lost =
-      !creating && both.some((s) => current[s].masks.some((m) => !next[s].masks.some((n) => n.id === m.id)))
+      !creating &&
+      both.some((s) => {
+        const retained = new Set(maskIds(next[s]))
+        return maskIds(current[s]).some((id) => !retained.has(id))
+      })
     notice(lost ? '已保存，部分原遮盖已移除' : creating ? '已创建卡片' : '已保存修改')
   }
   function assign(ids: string[], category: string | null) {
@@ -341,20 +379,27 @@ function App() {
     if (list[index + step]) go(list[index + step].id)
     else notice(step < 0 ? '已经是第一张' : '已经是最后一张')
   }
+  function openImage(s: Side, index: number) {
+    const picture = faceImages(card[s])[index]
+    if (!picture) return notice('请检查图片地址或切换到预览后重试')
+    window.getSelection()?.removeAllRanges()
+    setImage({ side: s, key: picture.key })
+    highlight(undefined)
+  }
   function changeFace(s: Side, face: FaceData) {
     if (draft) edit({ ...draft, [s]: face })
     else {
       setUndo((prev) => [...prev.slice(-39), { side: s, face: current[s] }])
       if (practice) {
-        const before = new Set(current[s].masks.map((m) => m.id))
-        highlight(face.masks.find((m) => !before.has(m.id))?.id)
+        const before = new Set(maskIds(current[s]))
+        highlight(maskIds(face).find((id) => !before.has(id)))
       }
       setCardId(current.id)
       patch({ ...current, [s]: face, updatedAt: Date.now() })
       notice(
-        face.masks.length > current[s].masks.length
+        maskCount(face) > maskCount(current[s])
           ? '已添加遮盖'
-          : face.masks.length < current[s].masks.length
+          : maskCount(face) < maskCount(current[s])
             ? '已移除遮盖'
             : '已更新遮盖',
       )
@@ -374,22 +419,22 @@ function App() {
     if (next.has(id)) next.delete(id)
     else next.add(id)
     reveal(next)
-    if (practice) highlight(id)
+    if (practice || image) highlight(id)
   }
   function all(visible: boolean) {
-    reveal(new Set(visible ? both.flatMap((s) => card[s].masks.map((m) => m.id)) : []))
+    reveal(new Set(visible ? allIds : []))
     highlight(undefined)
   }
   function toggleAll() {
-    const answers = both.flatMap((s) => card[s].masks)
-    if (!answers.length) return notice('这张卡片还没有遮盖')
-    const show = answers.some((m) => !shown.has(m.id))
+    if (!allIds.length) return notice('这张卡片还没有遮盖')
+    const show = hasHidden
     all(show)
     if (!masks.length) notice(show ? '另一面已全部显示' : '另一面已全部遮盖')
   }
   function step(direction: 1 | -1) {
+    const order = picture ? regions.map((m) => m.id) : masks
     const id =
-      direction === 1 ? masks.find((id) => !shown.has(id)) : [...masks].reverse().find((id) => shown.has(id))
+      direction === 1 ? order.find((id) => !shown.has(id)) : [...order].reverse().find((id) => shown.has(id))
     if (id) toggle(id)
     else
       notice(
@@ -447,6 +492,14 @@ function App() {
       }
       if ((e.target as Element).closest('input, textarea, select, [role=separator], [contenteditable=true]'))
         return
+      if (picture && ['tab', 'arrowleft', 'arrowright'].includes(k) && !e.shiftKey) {
+        e.preventDefault()
+        if (k === 'tab') {
+          if (!e.repeat) toggleAll()
+        } else step(k === 'arrowright' ? 1 : -1)
+        return
+      }
+      if (picture && !['arrowup', 'arrowdown'].includes(k)) return
       if (draft) return
       if (k === 'escape') {
         if (document.querySelector('.selection-tool')) {
@@ -585,6 +638,7 @@ function App() {
         )}
         {draft ? (
           <Editor
+            onImage={(index) => openImage(s, index)}
             key={draft.id + s}
             sourceMode={sourceMode}
             preview={preview}
@@ -597,6 +651,7 @@ function App() {
           />
         ) : face.source.trim() ? (
           <Content
+            onImage={(index) => openImage(s, index)}
             key={practice ? 'practice' : 'read'}
             face={face}
             change={(data) => changeFace(s, data)}
@@ -829,13 +884,14 @@ function App() {
                   )}
                   {!draft && (
                     <>
-                      <button title="全部遮盖" onClick={() => all(false)}>
-                        <EyeOff />
-                        <span>全部遮盖</span>
-                      </button>
-                      <button title="全部显示" onClick={() => all(true)}>
-                        <Eye />
-                        <span>全部显示</span>
+                      <button
+                        title={toggleLabel}
+                        aria-label={toggleLabel}
+                        onClick={toggleAll}
+                        disabled={!allIds.length}
+                      >
+                        {hasHidden || !allIds.length ? <Eye /> : <EyeOff />}
+                        <span>{toggleLabel}</span>
                       </button>
                       <kbd className="toggle-key" title="Tab 切换整张卡片的遮盖状态">
                         Tab
@@ -928,7 +984,7 @@ function App() {
                 )}
               </article>
               {!draft && (
-                <nav className="pagination">
+                <CardNavigation practice={practice}>
                   {practice && (
                     <button className="secondary step" disabled={!count} onClick={() => step(-1)}>
                       <ChevronLeft />
@@ -938,7 +994,7 @@ function App() {
                   <button className="page-button" title="上一张" disabled={!index} onClick={() => move(-1)}>
                     {practice ? <ArrowUp /> : <ChevronLeft />}
                   </button>
-                  <span>
+                  <span className={list.length > 99 ? 'long-count' : undefined}>
                     <b>{index + 1}</b>
                     <i>/</i>
                     {list.length}
@@ -961,12 +1017,34 @@ function App() {
                       <ChevronRight />
                     </button>
                   )}
-                </nav>
+                </CardNavigation>
               )}
             </div>
           )}
         </div>
       </main>
+      {image && picture && (
+        <ImagePanel
+          src={picture.src}
+          alt={picture.alt}
+          masks={regions}
+          shown={shown}
+          active={focus}
+          close={() => setImage(undefined)}
+          onToggle={toggle}
+          onAdd={(rect) => {
+            const face = card[image.side]
+            const m = { ...rect, image: picture.key, id: uid() }
+            changeFace(image.side, { ...face, imageMasks: [...(face.imageMasks ?? []), m] })
+            highlight(m.id)
+          }}
+          onRemove={(id) => {
+            const face = card[image.side]
+            changeFace(image.side, { ...face, imageMasks: face.imageMasks?.filter((m) => m.id !== id) })
+            highlight(undefined)
+          }}
+        />
+      )}
       {cloudOpen && (
         <SyncDialog
           {...cloud}
@@ -983,6 +1061,12 @@ function App() {
           modal={modal}
           project={p}
           projects={projects}
+          filter={filter}
+          openCategory={(id) => {
+            select(null)
+            choose(id)
+            openDrawer(false)
+          }}
           update={update}
           switchTo={switchTo}
           close={() => dialog(null)}

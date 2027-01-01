@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
-import type { Mask } from './document'
+import type { Mask, ImageMask } from './document'
 import { createPortal } from 'react-dom'
-import { type Editor, EditorContent, InputRule, useEditor } from '@tiptap/react'
+import { type Editor, EditorContent, InputRule, Node as TiptapNode, useEditor } from '@tiptap/react'
 import type { Node as RichNode } from '@tiptap/pm/model'
 import { AllSelection, Selection } from '@tiptap/pm/state'
 import { StarterKit } from '@tiptap/starter-kit'
@@ -31,7 +31,9 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { indexText, plain } from './document'
-import { protectTableMath } from './markdown'
+import { normalizeImageSrc, protectTableMath } from './markdown'
+import { imageKey, safeImage } from './images'
+import { ImageInput, prepareImage, imageMarkdown } from './imageInput'
 import './richtext.css'
 
 type Props = {
@@ -41,6 +43,8 @@ type Props = {
   label: string
   onCover: (text: string, offset: number) => void
   onCaret?: (before: string, after: string) => void
+  onImage?: (index: number) => void
+  imageMasks?: ImageMask[]
 }
 
 type Formula = {
@@ -57,6 +61,76 @@ const mathOptions: KatexOptions = {
   strict: 'ignore',
   maxExpand: 500,
   maxSize: 25,
+}
+
+function readLabel(text: string) {
+  return text.replace(/&#(92|91|93|124|36|34);/g, (_, code) => String.fromCharCode(Number(code)))
+}
+const Picture = TiptapNode.create({
+  name: 'image',
+  inline: true,
+  group: 'inline',
+  atom: true,
+  addAttributes: () => ({ src: { default: '' }, alt: { default: '' }, title: { default: null } }),
+  parseHTML: () => [
+    { tag: 'img[src]', getAttrs: (el) => (safeImage(el.getAttribute('src') || '') ? {} : false) },
+  ],
+  renderHTML({ node }) {
+    const { src, alt, title } = node.attrs
+    if (!safeImage(src)) return ['span', {}, alt || '图片链接无效']
+    return [
+      'span',
+      { class: 'rich-picture' },
+      ['img', { src, alt, title, referrerpolicy: 'no-referrer', draggable: 'false' }],
+    ]
+  },
+  parseMarkdown(token) {
+    const src = normalizeImageSrc(token.href || '')
+    const alt = readLabel(token.text || '')
+    if (!safeImage(src)) return { type: 'text', text: alt || '图片链接无效' }
+    return { type: 'image', attrs: { src, alt, title: token.title ? readLabel(token.title) : null } }
+  },
+  renderMarkdown(node) {
+    const { src, alt, title } = node.attrs || {}
+    return imageMarkdown(src, alt, title)
+  },
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /!\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)$/,
+        handler: ({ state, range, match }) => {
+          const [_, alt, href] = match
+          const src = normalizeImageSrc(href)
+          if (!safeImage(src)) return null
+          state.tr.replaceWith(range.from, range.to, this.type.create({ src, alt }))
+        },
+      }),
+    ]
+  },
+})
+
+function markPictures(editor: Editor, masks: ImageMask[] | undefined) {
+  const seen = new Map<string, number>()
+  for (const wrap of editor.view.dom.querySelectorAll<HTMLElement>('.rich-picture')) {
+    wrap.querySelectorAll('.rich-image-mask').forEach((el) => el.remove())
+    if (!masks?.length) continue
+    const src = normalizeImageSrc(wrap.querySelector('img')!.getAttribute('src')!)
+    const n = seen.get(src) || 0
+    seen.set(src, n + 1)
+    const key = imageKey(src, n)
+    for (const rect of masks) {
+      if (rect.image !== key) continue
+      const tint = document.createElement('span')
+      tint.className = 'rich-image-mask'
+      Object.assign(tint.style, {
+        left: rect.x * 100 + '%',
+        top: rect.y * 100 + '%',
+        width: rect.width * 100 + '%',
+        height: rect.height * 100 + '%',
+      })
+      wrap.append(tint)
+    }
+  }
 }
 
 // Match the reader's delimiters when typing, too. Tiptap defaults to two
@@ -255,8 +329,13 @@ function decorate(
   return DecorationSet.create(doc, marks)
 }
 
-export function RichText({ source, masks, onChange, label, onCover, onCaret }: Props) {
+export function RichText({ source, masks, onChange, label, onCover, onCaret, onImage, imageMasks }: Props) {
   const [formula, setFormula] = useState<Formula>()
+  const [imageError, setImageError] = useState('')
+  const openImage = useRef(onImage)
+  useLayoutEffect(() => {
+    openImage.current = onImage
+  }, [onImage])
   const [initial] = useState(() => protectTableMath(source))
   const last = useRef(source)
   const extensions = useMemo(() => {
@@ -276,6 +355,7 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret }: P
       }),
       Inline.configure({ onClick: edit, katexOptions: mathOptions }),
       Block.configure({ onClick: edit, katexOptions: { ...mathOptions, displayMode: true } }),
+      Picture,
       TableKit.configure({ table: { renderWrapper: true } }),
       Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
     ]
@@ -288,6 +368,20 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret }: P
         doc.textBetween(0, selection.head, '\n', leafText),
         doc.textBetween(selection.head, doc.content.size, '\n', leafText),
       )
+    }
+  }
+
+  function insertPicture(src: string, alt: string) {
+    if (editor.isDestroyed) return
+    editor.chain().focus().insertContent({ type: 'image', attrs: { src, alt } }).run()
+  }
+  async function readPicture(file: File) {
+    try {
+      const { url, alt } = await prepareImage(file)
+      insertPicture(url, alt)
+    } catch (e) {
+      setImageError(e instanceof Error ? e.message : '插入图片失败。')
+      window.setTimeout(() => setImageError(''), 3200)
     }
   }
 
@@ -305,10 +399,35 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret }: P
           'aria-multiline': 'true',
           spellcheck: 'false',
         },
+        handleDOMEvents: {
+          click(view, event) {
+            if (!openImage.current || !(event.target instanceof HTMLImageElement)) return false
+            const index = Array.from(view.dom.querySelectorAll('.rich-picture img')).indexOf(event.target)
+            if (index < 0) return false
+            event.preventDefault()
+            openImage.current(index)
+            return true
+          },
+          drop(view, event) {
+            const file = event.dataTransfer?.files[0]
+            if (!file) return false
+            event.preventDefault()
+            const drop = view.posAtCoords({ left: event.clientX, top: event.clientY })
+            if (drop) editor.commands.setTextSelection(drop.pos)
+            void readPicture(file)
+            return true
+          },
+        },
         handlePaste(view, event) {
           const text = event.clipboardData?.getData('text/plain') || ''
           if (view.composing || editor.isActive('codeBlock') || editor.isActive('code')) return false
+          const file = event.clipboardData?.files[0]
+          if (file) {
+            void readPicture(file)
+            return true
+          }
           if (
+            !text.includes('![') &&
             !/^(?:#{1,6} |[-*+] |\d+\. |> |\x60{3}|\|?[ \t]*:?-{2,}:?[ \t]*\|)|\$[^$]+\$|\*\*.+\*\*|\\[[(]/m.test(
               text,
             )
@@ -360,6 +479,10 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret }: P
       CSS.highlights.delete(key)
     }
   }, [editor, source, masks, label])
+
+  useLayoutEffect(() => {
+    if (!editor.isDestroyed) markPictures(editor, imageMasks)
+  }, [editor, editor.state.doc, imageMasks])
 
   // Only replace the document for an external edit. Sending the current
   // keystroke back through setContent disrupts Chinese IME and undo history.
@@ -470,6 +593,7 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret }: P
             active('inlineMath') || active('blockMath'),
             active('codeBlock'),
           )}
+          <ImageInput insert={insertPicture} disabled={active('codeBlock') || active('code')} />
         </div>
         <button className="rich-cover" title="选中内容后添加或移除遮盖" onClick={cover}>
           <Highlighter />
@@ -494,6 +618,13 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret }: P
         </div>
       )}
       {formula && <FormulaDialog editor={editor} initial={formula} close={() => setFormula(undefined)} />}
+      {imageError &&
+        createPortal(
+          <div className="toast" role="alert">
+            {imageError}
+          </div>,
+          document.body,
+        )}
     </>
   )
 }

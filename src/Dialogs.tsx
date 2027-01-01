@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, Download, Trash2, Upload, X } from 'lucide-react'
-import { colors, newProject, path, type Category, type Project } from './model'
+import { Check, Trash2, X } from 'lucide-react'
+import { colors, newProject, path, type Category } from './model'
 import { uid } from './document'
-import { importProjects } from './backup'
+import { BackupPanel, type BackupProps } from './BackupPanel'
 
 export type Modal = {
   kind:
@@ -11,16 +11,10 @@ export type Modal = {
   parent?: string | null
   ids?: string[]
 }
-type Props = {
+type Props = BackupProps & {
   modal: Modal
-  project: Project
-  projects: Project[]
-  close: () => void
-  update: (project: Project) => void
-  switchTo: (projects: Project[], id: string) => void
   assign: (ids: string[], category: string | null) => void
   remove: () => void
-  notice: (text: string) => void
 }
 
 const shortcuts = [
@@ -44,6 +38,10 @@ function Help() {
         阅读和背诵时都能划选文字、表格内容或公式片段来添加遮盖。单击公式可遮盖整式。单击遮盖可切换显示，右键可移除遮盖。
       </p>
       <p>
+        点击卡片中的图片打开图片遮盖面板。拖动框选，按左右键练习当前图片，按 Esc
+        返回卡片。手机背诵时可以上下拖动底部操作栏。
+      </p>
+      <p>
         拖动卡片可以排序，拖到分类上即可归类。在列表或宫格中点击「多选」，按住 Shift
         点击末张即可连续选择。拖动任一勾选的卡片可整组移动。
       </p>
@@ -62,73 +60,6 @@ function Help() {
           </div>
         ))}
       </dl>
-    </>
-  )
-}
-
-function Backup({ projects, close, switchTo, notice }: Props) {
-  const file = useRef<HTMLInputElement>(null)
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  function download() {
-    const blob = new Blob([JSON.stringify(projects, null, 2)], { type: 'application/json' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = '糯记备份-' + new Date().toISOString().slice(0, 10) + '.json'
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000)
-  }
-
-  async function restore(input: HTMLInputElement) {
-    const selected = input.files?.[0]
-    if (!selected) return
-    input.value = ''
-    setError('')
-    setBusy(true)
-    try {
-      const added = importProjects((await selected.text()).replace(/^\uFEFF/, ''))
-      if (!input.isConnected) return
-      switchTo([...projects, ...added], added[0].id)
-      close()
-      notice('已导入 ' + added.length + ' 个项目')
-    } catch {
-      setError('导入失败，请选择完整的糯记 JSON 备份文件。')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <>
-      <p>
-        卡片默认保存在当前浏览器。可在右上角「云同步」连接 GitHub 私有仓库。清理浏览器数据前，请先下载备份。
-      </p>
-      <p>
-        备份包含全部 {projects.length} 个项目、分类、卡片正反面和遮盖。导入时会追加为新项目，保留现有数据。
-      </p>
-      <div className="backup-actions">
-        <button type="button" className="primary" onClick={download}>
-          <Download />
-          下载备份
-        </button>
-        <button type="button" className="secondary" disabled={busy} onClick={() => file.current?.click()}>
-          <Upload />
-          {busy ? '正在导入…' : '导入备份'}
-        </button>
-        <input
-          ref={file}
-          hidden
-          type="file"
-          accept=".json,application/json"
-          onChange={(e) => restore(e.currentTarget)}
-        />
-      </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
     </>
   )
 }
@@ -236,7 +167,7 @@ export function Dialogs(props: Props) {
       </header>
       <form onSubmit={submit}>
         {kind === 'help' && <Help />}
-        {kind === 'data' && <Backup {...props} />}
+        {kind === 'data' && <BackupPanel {...props} />}
         {kind === 'deleteProject' && (
           <p>
             确认删除「{project.name}」？项目中的全部分类和 {project.cards.length}{' '}

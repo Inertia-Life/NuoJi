@@ -1,21 +1,31 @@
 import MarkdownIt from 'markdown-it'
 import katex from 'katex'
+import { safeImage } from './images.ts'
 
 const md = new MarkdownIt({ html: false, breaks: true })
 const escapeHtml = md.utils.escapeHtml
+export function normalizeImageSrc(src: string) {
+  return /^data:/i.test(src) ? src : md.normalizeLink(md.utils.unescapeAll(src))
+}
 
-// Content is inserted into the card with innerHTML. Only allow explicit external
-// links; render image captions without fetching anything on the reader's behalf.
-md.validateLink = (url) => /^(?:https?:\/\/|mailto:|#)/i.test(url)
+// Markdown-it validates links and image URLs with the same callback.
+md.validateLink = (url) => /^(?:https?:\/\/|mailto:|#)/i.test(url) || safeImage(url)
 md.renderer.rules.link_open = (tokens, i, options, _env, renderer) => {
   const token = tokens[i]
+  if (/^data:/i.test(String(token.attrGet('href') || ''))) token.attrSet('href', '#')
   if (!String(token.attrGet('href')).startsWith('#')) {
     token.attrSet('target', '_blank')
     token.attrSet('rel', 'noopener noreferrer')
   }
   return renderer.renderToken(tokens, i, options)
 }
-md.renderer.rules.image = (tokens, i) => escapeHtml(tokens[i].content || '[图片]')
+// Use inert placeholders so indexing text, search and grid previews don't load images.
+md.renderer.rules.image = (tokens, i) => {
+  const src = String(tokens[i].attrGet('src') || '')
+  const alt = escapeHtml(md.utils.unescapeAll(tokens[i].content || '图片'))
+  if (!safeImage(src)) return alt
+  return `<span class="card-image" data-image-src="${escapeHtml(src)}" data-alt="${alt}"></span>`
+}
 
 // Keep textContent offsets independent of markdown-it's HTML pretty-printing.
 const renderTag = md.renderer.renderToken.bind(md.renderer)

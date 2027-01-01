@@ -3,12 +3,16 @@ import { createPortal } from 'react-dom'
 import { Highlighter, Eraser, Bold, Sigma, Table2, Heading2, List } from 'lucide-react'
 import { renderMarkdown } from './markdown'
 import { RichText } from './RichText'
+import { ImageInput, prepareImage, imageMarkdown } from './imageInput'
+import './cardImages.css'
 import {
   addMask,
   changeSource,
+  faceImages,
   formulaSpan,
   indexText,
   markDocument,
+  maskCount,
   plain,
   selectedSpan,
   updateAnswers,
@@ -22,10 +26,11 @@ type ReadProps = {
   toggle: (id: string) => void
   shown: Set<string>
   active?: string
+  onImage: (index: number) => void
 }
 type Tool = { x: number; y: number; pos?: Span; remove?: string; equation?: boolean }
 
-export function Content({ face, change, toggle, shown, active }: ReadProps) {
+export function Content({ face, change, toggle, shown, active, onImage }: ReadProps) {
   const root = useRef<HTMLDivElement>(null)
   const [tool, show] = useState<Tool | null>(null)
   const html = useMemo(() => renderMarkdown(face.source), [face.source])
@@ -40,11 +45,47 @@ export function Content({ face, change, toggle, shown, active }: ReadProps) {
       viewport.append(table)
     }
     markDocument(node, face.masks)
+    node.querySelectorAll<HTMLElement>('.card-image').forEach((box, i) => {
+      const img = new Image()
+      img.referrerPolicy = 'no-referrer'
+      img.alt = box.dataset.alt!
+      img.draggable = false
+      img.src = box.dataset.imageSrc!
+      box.dataset.index = String(i)
+      box.title = '点击图片，放大或框选遮盖'
+      const edit = document.createElement('button')
+      edit.type = 'button'
+      edit.className = 'open-image'
+      edit.setAttribute('aria-label', '打开图片遮盖 · ' + img.alt)
+      box.append(img, edit)
+    })
     show(null)
   }, [html, face.masks])
   useLayoutEffect(() => {
+    const node = root.current!
+    node.querySelectorAll('.image-answer').forEach((el) => el.remove())
+    if (!face.imageMasks?.length) return
+    const pictures = faceImages(face)
+    node.querySelectorAll<HTMLElement>('.card-image').forEach((box, i) => {
+      for (const m of face.imageMasks!) {
+        if (m.image !== pictures[i]?.key) continue
+        const region = document.createElement('button')
+        region.type = 'button'
+        region.className = 'answer image-answer'
+        region.dataset.mask = m.id
+        Object.assign(region.style, {
+          left: m.x * 100 + '%',
+          top: m.y * 100 + '%',
+          width: m.width * 100 + '%',
+          height: m.height * 100 + '%',
+        })
+        box.append(region)
+      }
+    })
+  }, [html, face.masks, face.imageMasks])
+  useLayoutEffect(() => {
     updateAnswers(root.current!, shown, active)
-  }, [html, face.masks, shown, active])
+  }, [html, face.masks, face.imageMasks, shown, active])
   useEffect(() => {
     if (active)
       root.current
@@ -94,7 +135,12 @@ export function Content({ face, change, toggle, shown, active }: ReadProps) {
       document.removeEventListener('scroll', close, true)
     }
   }, [face])
-  const remove = (id: string) => change({ ...face, masks: face.masks.filter((m) => m.id !== id) })
+  const remove = (id: string) =>
+    change({
+      ...face,
+      masks: face.masks.filter((m) => m.id !== id),
+      imageMasks: face.imageMasks?.filter((m) => m.id !== id),
+    })
   const apply = () => {
     document.getSelection()?.removeAllRanges()
     show(null)
@@ -110,12 +156,15 @@ export function Content({ face, change, toggle, shown, active }: ReadProps) {
           const target = e.target as Element
           const mask = target.closest<HTMLElement>('[data-mask]')?.dataset.mask
           if (mask) e.preventDefault()
-          if (!window.getSelection()?.isCollapsed) return
+          const image = target.closest<HTMLElement>('.card-image')
+          if (image) e.preventDefault()
+          if (!image && !window.getSelection()?.isCollapsed) return
           if (mask) {
             if (e.shiftKey) remove(mask)
             else toggle(mask)
             return
           }
+          if (image) return onImage(Number(image.dataset.index))
           const eq = target.closest('[data-tex]')
           if (!eq) return
           e.preventDefault()
@@ -211,6 +260,7 @@ export function Editor({
   sourceMode,
   shown,
   toggle,
+  onImage,
 }: {
   face: FaceData
   preview: boolean
@@ -220,6 +270,7 @@ export function Editor({
   change: (face: FaceData) => void
   notice: (msg: string) => void
   label: string
+  onImage: (index: number) => void
 }) {
   const area = useRef<HTMLTextAreaElement>(null)
   const base = useRef(face)
@@ -270,7 +321,27 @@ export function Editor({
     if (preview && anchor.current.some(Boolean)) drawCaret()
   }, [face, preview])
   function replace(value: string) {
-    change(changeSource(base.current, value))
+    change(changeSource({ ...base.current, imageMasks: face.imageMasks }, value))
+  }
+  function insertPicture(url: string, alt: string) {
+    const el = area.current
+    if (!el) return
+    const md = imageMarkdown(url, alt)
+    const pos = el.selectionStart + md.length
+    el.setRangeText(md, el.selectionStart, el.selectionEnd, 'end')
+    replace(el.value)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(pos, pos)
+    })
+  }
+  async function pastePicture(file: File) {
+    try {
+      const { url, alt } = await prepareImage(file)
+      insertPicture(url, alt)
+    } catch (e) {
+      notice(e instanceof Error ? e.message : '插入图片失败')
+    }
   }
   function insert(prefix: string, suffix = '', fallback = '') {
     const el = area.current!
@@ -333,6 +404,7 @@ export function Editor({
               <button title="数学公式" onClick={() => insert('$', '$', 'a^2+b^2=c^2')}>
                 <Sigma />
               </button>
+              <ImageInput insert={insertPicture} />
               <button
                 title="表格"
                 onClick={() => insert('\n\n| 名称 | 含义 |\n| --- | --- |\n| 内容 | 说明 |\n\n')}
@@ -350,6 +422,18 @@ export function Editor({
               aria-label={label + ' Markdown'}
               placeholder={'在这里输入 Markdown 内容…\n\n支持 $行内公式$、$$独立公式$$ 和表格。'}
               value={face.source}
+              onPaste={(e) => {
+                const file = e.clipboardData.files[0]
+                if (!file?.type.startsWith('image/')) return
+                e.preventDefault()
+                void pastePicture(file)
+              }}
+              onDrop={(e) => {
+                const file = e.dataTransfer.files[0]
+                if (!file) return
+                e.preventDefault()
+                void pastePicture(file)
+              }}
               onChange={(e) => {
                 replace(e.target.value)
                 sourceCaret()
@@ -359,6 +443,8 @@ export function Editor({
           </>
         ) : (
           <RichText
+            imageMasks={face.imageMasks}
+            onImage={onImage}
             masks={face.masks}
             source={face.source}
             onChange={replace}
@@ -369,7 +455,7 @@ export function Editor({
         )}
         <div className="editor-end">
           <span>{sourceMode ? 'Markdown' : '富文本编辑'}</span>
-          <span>{face.masks.length} 处遮盖</span>
+          <span>{maskCount(face)} 处遮盖</span>
         </div>
       </div>
       {preview && (
@@ -380,6 +466,7 @@ export function Editor({
           <div className="live-scroll" ref={viewport}>
             {face.source.trim() ? (
               <Content
+                onImage={onImage}
                 face={face}
                 change={(next) => {
                   base.current = next

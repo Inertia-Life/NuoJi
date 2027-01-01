@@ -43,6 +43,7 @@ function duplicate(card: Card): Card {
   const clone = (side: Face) => ({
     source: side.source,
     masks: side.masks.map((mask) => ({ ...mask, id: crypto.randomUUID() })),
+    ...(side.imageMasks && { imageMasks: side.imageMasks.map((m) => ({ ...m, id: crypto.randomUUID() })) }),
   })
   return {
     ...card,
@@ -57,6 +58,7 @@ function duplicate(card: Card): Card {
 function alreadyCopied(cards: Card[], card: Card) {
   const equivalent = (a: Face, b: Face) =>
     a.source === b.source &&
+    same(a.imageMasks?.map(({ id, ...m }) => m) ?? [], b.imageMasks?.map(({ id, ...m }) => m) ?? []) &&
     a.masks.length === b.masks.length &&
     a.masks.every((m, i) => m.start === b.masks[i].start && m.end === b.masks[i].end)
   return cards.some(
@@ -133,6 +135,13 @@ export function mergeLibraries(
         if (left.source !== right.source) return field(original, left, right)
         const masks = rows(original?.masks ?? [], left.masks, right.masks, field)
         const result: Face = { source: left.source, masks: [] }
+        if (left.imageMasks || right.imageMasks)
+          result.imageMasks = rows(
+            original?.imageMasks ?? [],
+            left.imageMasks ?? [],
+            right.imageMasks ?? [],
+            field,
+          )
         for (const mask of masks.sort((a, b) => a.start - b.start)) {
           const prev = result.masks.at(-1)
           if (prev && prev.start === mask.start && prev.end === mask.end) continue

@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useLayoutEffect } from 'react'
 import { GitHubStore, SyncError, type Connection, type Snapshot } from './github'
 import { mergeLibraries } from './merge'
-import { examples, type Project, storageKey } from './model'
+import { examples, type Project } from './model'
+import { saveLibrary } from './libraryStorage'
 import { checkpoint, loadCheckpoint, restore, remember, forget } from './syncStorage'
 import type { SyncState } from './SyncDialog'
 import { parseBackup } from './backup'
@@ -123,7 +124,13 @@ export function useCloud(
         if (!same(local, result)) {
           const raw = JSON.stringify(result)
           parseBackup(raw)
-          localStorage.setItem(storageKey, raw)
+          await saveLibrary(result, raw)
+          check()
+          if (latest.current.projects !== local || latest.current.paused || latest.current.failed) {
+            set((s) => ({ ...s, status: 'pending' }))
+            queue(1600)
+            return
+          }
           latest.current.apply(result)
         }
         if (!uploaded) throw new SyncError('invalid')

@@ -28,6 +28,26 @@ const sample = (): Project[] => [
 ]
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id)
 
+test('concurrent image rectangles and text masks merge; conflict copies retain regions with distinct ids', () => {
+  const base = sample()
+  base[0].cards[0].front.source += '![图](data:image/png;base64,AA==)'
+  const left = structuredClone(base),
+    right = structuredClone(base)
+  const rect = { id: 'a', image: '100-1-2-0', x: 0, y: 0, width: 0.25, height: 0.5 }
+  left[0].cards[0].front.imageMasks = [rect]
+  right[0].cards[0].front.imageMasks = [{ ...rect, id: 'b', x: 0.5 }]
+  right[0].cards[0].front.masks = [{ id: 't', start: 0, end: 2 }]
+  const both = merge(base, left, right)
+  const face = both.projects[0].cards[0].front
+  assert.deepEqual(ids(face.imageMasks!), ['a', 'b'])
+  assert.equal(face.masks.length, 1)
+  left[0].cards[0].front.source += ' changed'
+  const conflict = merge(base, left, right)
+  const copy = conflict.projects[0].cards.at(-1)!.front
+  assert.notEqual(copy.imageMasks![0].id, 'b')
+  assert.equal(copy.imageMasks![0].x, 0.5)
+})
+
 function merge(base: Project[] | null, local: Project[], remote: Project[]) {
   const before = JSON.stringify([base, local, remote])
   const result = mergeLibraries(base, local, remote)

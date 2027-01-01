@@ -39,7 +39,19 @@ test('Dollar escapes, code fences and inline code are literal', () => {
   )
 })
 
-test('Untrusted Markdown and TeX cannot inject HTML, set dangerous links or fetch images', () => {
+test('Image placeholders support embedded and HTTPS images and reject non-raster data URLs', () => {
+  const html = renderMarkdown(
+    '![题&#91;1&#93;](data:image/png;base64,AAAA) ![图](https://example.com/图.png)',
+  )
+  assert.match(html, /data-image-src="data:image\/png;base64,AAAA" data-alt="题\[1\]"/)
+  assert.match(html, /data-image-src="https:\/\/example.com\/%E5%9B%BE.png"/i)
+  assert.doesNotMatch(
+    renderMarkdown('![x](data:image/svg+xml;base64,AAAA) ![y](javascript:foo)'),
+    /card-image|<img/,
+  )
+})
+
+test('Untrusted Markdown and TeX cannot inject HTML, set dangerous links or fetch images during indexing', () => {
   const html = renderMarkdown(String.raw`<script>alert(1)</script>
 [有效](https://example.com/) [无效](javascript:foo) ![图片](https://example.com/image.jpg)
 $\includegraphics{https://example.com/image.gif}$ $\href{javascript:foo}{bad}$

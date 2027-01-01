@@ -1,6 +1,6 @@
 import { memo, type ReactNode } from 'react'
 import { Check, EyeOff, Folder, FolderInput, PencilLine, Star, Trash2, X } from 'lucide-react'
-import { indexText, type FaceData } from './document'
+import { indexText, maskCount, type FaceData } from './document'
 import { renderMarkdown } from './markdown'
 import { path, type Card, type Project } from './model'
 import './grid.css'
@@ -52,7 +52,12 @@ const Preview = memo(function Preview({ face }: { face: FaceData }) {
     cursor = span.end
   }
   result.push(text.slice(cursor, end))
-  return <span className="grid-preview">{text.trim() ? result : '正面暂无内容'}</span>
+  const pictures = root.querySelectorAll('.card-image').length
+  return (
+    <span className="grid-preview">
+      {text.trim() ? result : pictures ? '图片 × ' + pictures : '正面暂无内容'}
+    </span>
+  )
 })
 
 export function Grid({
@@ -134,9 +139,9 @@ export function Grid({
                 <Preview face={front} />
               </button>
               <div className="grid-foot">
-                <span title={'正面 ' + front.masks.length + ' 处，背面 ' + back.masks.length + ' 处'}>
+                <span title={'正面 ' + maskCount(front) + ' 处，背面 ' + maskCount(back) + ' 处'}>
                   <EyeOff />
-                  {front.masks.length + back.masks.length} 处遮盖
+                  {maskCount(front) + maskCount(back)} 处遮盖
                 </span>
                 <button className="icon" title="编辑卡片" onClick={() => edit(card)}>
                   <PencilLine />

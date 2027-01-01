@@ -1,0 +1,215 @@
+.image-panel {
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 18;
+  width: clamp(480px, 51vw, 920px);
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-left: 1px solid #d2e1da;
+  box-shadow: -6px 0 32px #1a443523;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.image-panel:focus {
+  outline: none;
+}
+.image-panel header,
+.image-panel-tools,
+.image-panel-note,
+.image-patch-row {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  padding: 12px 18px;
+}
+.image-panel header {
+  border-bottom: 1px solid var(--line);
+}
+.image-panel header > svg {
+  color: var(--green);
+  width: 20px;
+  height: 20px;
+}
+.image-panel h2 {
+  font-size: 17px;
+  line-height: 1.5;
+  margin: 0;
+  flex: none;
+}
+.image-panel header span {
+  color: #697870;
+  font-size: 13px;
+  margin-left: 4px;
+}
+.image-panel header button,
+.image-panel-tools button:nth-child(3) {
+  margin-left: auto;
+}
+.image-panel-tools {
+  padding-block: 10px;
+  gap: 4px;
+}
+.image-panel-tools button,
+.image-patch-row button {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  font-size: 13px;
+  gap: 5px;
+  color: #465c52;
+}
+.image-panel-tools output {
+  min-width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.image-panel-tools button:hover:not(:disabled),
+.image-patch-row button:first-child:hover,
+.image-patch-row.is-current {
+  background: #f0f7f4;
+}
+.image-panel-tools button[aria-pressed='true'] {
+  color: var(--dark);
+  background: var(--light);
+  font-weight: 600;
+}
+.image-panel-view {
+  display: flex;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  padding: 16px;
+  background: radial-gradient(#d9e3de 0.75px, transparent 1px) center / 16px 16px #f1f5f3;
+  border-block: 1px solid var(--line);
+}
+.image-panel-view > p {
+  margin: auto;
+  color: #697870;
+}
+.image-canvas {
+  position: relative;
+  margin: auto;
+  flex: none;
+  align-self: flex-start;
+  cursor: crosshair;
+  background-color: #fff;
+  box-shadow: 0 1px 7px #14362819;
+}
+.image-canvas img {
+  display: block;
+  width: 100%;
+  height: auto;
+  pointer-events: none;
+}
+.image-panel-view.panning {
+  cursor: grab;
+}
+.image-panel-view.panning:active {
+  cursor: grabbing;
+}
+.image-panel-view.panning .image-canvas {
+  pointer-events: none;
+}
+.image-canvas .image-patch {
+  position: absolute;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px #3098758c;
+  color: var(--dark);
+  font-size: 12px;
+  font-weight: 650;
+  background-color: #afebd5;
+  touch-action: none;
+}
+.image-canvas .image-patch[aria-pressed='true'] {
+  background: transparent;
+  outline: 1px dashed #229570;
+}
+.image-canvas .image-patch.is-current {
+  outline: 2px solid #11785b;
+  outline-offset: 2px;
+}
+.image-canvas .image-patch.draft {
+  background: #87eac399;
+  outline: 1px dashed #148463;
+  pointer-events: none;
+}
+.image-panel-note {
+  line-height: 1.5;
+  font-size: 12px;
+  color: #697870;
+}
+.image-panel-note strong {
+  color: var(--dark);
+  flex: none;
+  font-size: 13px;
+  margin-right: 4px;
+}
+.image-patch-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  max-height: min(20vh, 180px);
+  border-top: 1px solid var(--line);
+}
+.image-patch-row {
+  padding: 3px 12px;
+  border-bottom: 1px solid #f1f5f3;
+}
+.image-patch-row button:first-child {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 8px;
+}
+.image-patch-row span {
+  margin-left: auto;
+  color: #6a7f74;
+  font-size: 12px;
+}
+.image-patch-row .danger {
+  color: #b45050;
+}
+@media (max-width: 760px), (pointer: coarse) and (max-height: 540px) {
+  .image-panel {
+    width: 100%;
+    border: none;
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+  }
+  .image-panel header,
+  .image-panel-tools,
+  .image-panel-note {
+    padding: 8px 10px;
+  }
+  .image-panel-tools {
+    gap: 2px;
+  }
+  .image-panel-tools button {
+    min-width: 35px;
+    height: 40px;
+    padding: 0 6px;
+  }
+  .image-panel-view {
+    padding: 10px;
+  }
+}
+@media (max-width: 440px) {
+  .image-panel-tools button span {
+    display: none;
+  }
+}
+@media (max-height: 440px) {
+  .image-panel header,
+  .image-panel-tools,
+  .image-panel-note {
+    padding-block: 3px;
+  }
+}

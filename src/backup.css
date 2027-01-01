@@ -1,0 +1,76 @@
+.modal.data {
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.backup-panel h3 {
+  margin: 0 0 12px;
+  color: #34473d;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.backup-scopes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 4px;
+  border-radius: 11px;
+  background: #f1f5f3;
+  margin-bottom: 15px;
+}
+
+.backup-scopes button {
+  color: #64746d;
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.backup-scopes button[aria-pressed='true'] {
+  background: #fff;
+  color: var(--green);
+  box-shadow: 0 1px 4px #1c52341c;
+  font-weight: 600;
+}
+
+.modal.data .field {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+
+.backup-panel select {
+  text-overflow: ellipsis;
+}
+
+.modal.data .backup-panel p {
+  margin: 10px 0 14px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.backup-panel > .primary {
+  width: 100%;
+}
+
+.backup-panel > .primary,
+.backup-panel .backup-pick button {
+  min-height: 42px;
+}
+
+.backup-import {
+  border-top: 1px solid var(--line);
+  margin-top: 22px;
+  padding-top: 19px;
+}
+
+.backup-pick {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 380px) {
+  .modal.data .backup-pick button {
+    padding: 0 6px;
+    gap: 5px;
+  }
+}

@@ -55,6 +55,18 @@ export function parseBackup(raw: string): Project[] {
       for (const face of [card.front, card.back]) {
         check(face && typeof face.source === 'string' && Array.isArray(face.masks))
         check(!face.masks.length || face.source.trim())
+        if (face.imageMasks !== undefined) {
+          check(Array.isArray(face.imageMasks))
+          for (const mask of face.imageMasks) {
+            check(mask && nonempty(mask.image) && face.source.includes('!['))
+            const { x, y, width, height } = mask
+            check([x, y, width, height].every(Number.isFinite))
+            check(
+              x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= 1.000001 && y + height <= 1.000001,
+            )
+            claim(mask.id)
+          }
+        }
         // Offsets refer to rendered text, which can differ in length from the Markdown.
         let end = 0
         for (const mask of face.masks) {
@@ -69,23 +81,68 @@ export function parseBackup(raw: string): Project[] {
   return projects
 }
 
-export function importProjects(raw: string): Project[] {
-  const projects = parseBackup(raw)
-  for (const project of projects) {
-    project.id = crypto.randomUUID()
-    const ids = new Map(project.categories.map((c) => [c.id, crypto.randomUUID()]))
-    const ref = (id: string | null) => (id === null ? null : ids.get(id)!)
-    for (const category of project.categories) {
-      category.id = ids.get(category.id)!
-      category.parent = ref(category.parent)
-    }
-    for (const card of project.cards) {
-      card.id = crypto.randomUUID()
-      card.category = ref(card.category)
-      for (const face of [card.front, card.back]) {
-        for (const mask of face.masks) mask.id = crypto.randomUUID()
-      }
+// Category exports use the same Project[] format as full backups. Keep source
+// order even when a child precedes its parent in the flat category list.
+export function categoryBackup(project: Project, root: string): Project {
+  check(project.categories.some((c) => c.id === root))
+  const children = new Map<string, string[]>()
+  for (const c of project.categories) {
+    if (c.parent === null) continue
+    const siblings = children.get(c.parent) ?? []
+    siblings.push(c.id)
+    children.set(c.parent, siblings)
+  }
+  const selected = new Set([root])
+  for (const id of selected) {
+    for (const child of children.get(id) ?? []) selected.add(child)
+  }
+  return {
+    id: project.id,
+    name: project.name,
+    categories: project.categories
+      .filter((c) => selected.has(c.id))
+      .map((c) => (c.id === root ? { ...c, parent: null } : c)),
+    cards: project.cards.filter((c) => c.category !== null && selected.has(c.category)),
+  }
+}
+
+function rekey(project: Project): Project {
+  project.id = crypto.randomUUID()
+  const ids = new Map(project.categories.map((c) => [c.id, crypto.randomUUID()]))
+  const ref = (id: string | null) => (id === null ? null : ids.get(id)!)
+  for (const category of project.categories) {
+    category.id = ids.get(category.id)!
+    category.parent = ref(category.parent)
+  }
+  for (const card of project.cards) {
+    card.id = crypto.randomUUID()
+    card.category = ref(card.category)
+    for (const face of [card.front, card.back]) {
+      for (const mask of [...face.masks, ...(face.imageMasks ?? [])]) mask.id = crypto.randomUUID()
     }
   }
-  return projects
+  return project
+}
+
+export function importProjects(raw: string): Project[] {
+  return parseBackup(raw).map(rekey)
+}
+
+export function importCategory(source: Project, categoryId: string, target: Project, parent: string | null) {
+  check(parent === null || target.categories.some((c) => c.id === parent))
+  const copy = rekey(structuredClone(categoryBackup(source, categoryId)))
+  const root = copy.categories.find((c) => c.parent === null)!
+  const names = new Set(target.categories.filter((c) => c.parent === parent).map((c) => c.name))
+  const original = root.name
+  let suffix = 2
+  while (names.has(root.name)) root.name = original + '（' + suffix++ + '）'
+  root.parent = parent
+  return {
+    project: {
+      ...target,
+      categories: [...target.categories, ...copy.categories],
+      cards: [...target.cards, ...copy.cards],
+    },
+    root,
+  }
 }

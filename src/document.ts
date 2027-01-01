@@ -1,8 +1,12 @@
 import { renderMarkdown } from './markdown'
 import { rebaseMasks, type Span } from './rebase'
+import { imageKey } from './images'
 
 export type Mask = Span & { id: string }
-export type FaceData = { source: string; masks: Mask[] }
+export type ImageRect = { x: number; y: number; width: number; height: number }
+export type ImageMask = ImageRect & { id: string; image: string }
+export type FaceData = { source: string; masks: Mask[]; imageMasks?: ImageMask[] }
+export const maskCount = (face: FaceData) => face.masks.length + (face.imageMasks?.length ?? 0)
 export const uid = () => crypto.randomUUID()
 export const blank = (): FaceData => ({ source: '', masks: [] })
 
@@ -11,13 +15,20 @@ const block = 'p,li,h1,h2,h3,h4,h5,h6,td,th,pre,blockquote,.math-block'
 
 // Spans address the rendered document. KaTeX markup, inline formatting
 // and all the invisible Markdown punctuation stay outside this coordinate system.
-export function indexText(root: HTMLElement) {
+export function indexText(root: HTMLElement, onImage?: (el: HTMLElement, offset: number) => void) {
   const parts: Piece[] = []
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const walker = document.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | (onImage ? NodeFilter.SHOW_ELEMENT : 0),
+  )
   let current: Node | null
   let previous: Element | null = null
   let text = ''
   while ((current = walker.nextNode())) {
+    if (current.nodeType === Node.ELEMENT_NODE) {
+      if ((current as Element).matches('.card-image')) onImage?.(current as HTMLElement, text.length)
+      continue
+    }
     const node = current as Text
     const owner = node.parentElement!.closest(block)
     if (owner && previous !== owner && text) text += '\n'
@@ -26,6 +37,44 @@ export function indexText(root: HTMLElement) {
     text += node.data
   }
   return { parts, text }
+}
+
+type Picture = { src: string; alt: string; key: string; offset: number }
+const pictures = new WeakMap<FaceData, Picture[]>()
+export function faceImages(face: FaceData) {
+  const cached = pictures.get(face)
+  if (cached) return cached
+  const result: Picture[] = []
+  if (face.source.includes('![')) {
+    const root = document.createElement('div')
+    root.innerHTML = renderMarkdown(face.source)
+    const seen = new Map<string, number>()
+    indexText(root, (el, offset) => {
+      const src = el.dataset.imageSrc!
+      const n = seen.get(src) ?? 0
+      seen.set(src, n + 1)
+      result.push({ src, alt: el.dataset.alt!, key: imageKey(src, n), offset })
+    })
+  }
+  pictures.set(face, result)
+  return result
+}
+
+export function maskIds(face: FaceData) {
+  if (!face.imageMasks?.length) return face.masks.map((m) => m.id)
+  const result: string[] = []
+  let i = 0
+  for (const picture of faceImages(face)) {
+    while (i < face.masks.length && face.masks[i].start < picture.offset) result.push(face.masks[i++].id)
+    for (const m of face.imageMasks) if (m.image === picture.key) result.push(m.id)
+  }
+  return result.concat(face.masks.slice(i).map((m) => m.id))
+}
+
+export function cleanImages(face: FaceData): FaceData {
+  if (!face.imageMasks?.length) return face
+  const ids = new Set(faceImages(face).map((p) => p.key))
+  return { ...face, imageMasks: face.imageMasks.filter((m) => ids.has(m.image)) }
 }
 
 export function plain(source: string) {
@@ -37,6 +86,7 @@ export function plain(source: string) {
 export function changeSource(face: FaceData, source: string): FaceData {
   if (face.source === source) return face
   return {
+    ...face,
     source,
     masks: face.masks.length ? rebaseMasks(plain(face.source), plain(source), face.masks) : [],
   }
