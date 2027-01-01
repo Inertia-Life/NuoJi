@@ -212,6 +212,7 @@ export function Sidebar({
       <div className="brand">
         <Logo />
         <b>糯记卡片</b>
+        <small style={{ color: 'var(--green)', fontSize: 11, fontWeight: 600 }}>V1.0</small>
         <button className="icon fold" title="收起侧边栏" aria-label="收起侧边栏" onClick={hide}>
           <PanelLeftClose />
         </button>

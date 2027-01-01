@@ -135,6 +135,17 @@ $$x = \frac{a + b}{c}$$
   await state('000')
   const ids = await answers.evaluateAll((items) => items.map((el) => el.dataset.mask))
   await button('编辑').click()
+  await page.locator('.rich-input td .rich-mask').waitFor()
+  assert.equal(await page.locator('.rich-input td .rich-mask').textContent(), '条件概率')
+  await selectText(page.locator('.live-preview td .mathnormal').filter({ hasText: /^A$/ }), 'A')
+  assert.equal(
+    await page.evaluate(() => Array.from(CSS.highlights.get('nuoji-front'), (r) => r.toString()).join('')),
+    'A',
+  )
+  await page
+    .locator('.live-preview td [data-mask]')
+    .first()
+    .click({ modifiers: ['Shift'] })
   await sourceMode.click()
   await page.getByLabel('正面 Markdown').fill('### 新增标题\n\n' + front)
   await page.keyboard.press('Control+s')

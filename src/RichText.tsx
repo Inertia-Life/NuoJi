@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { Mask } from './document'
 import { createPortal } from 'react-dom'
 import { type Editor, EditorContent, InputRule, useEditor } from '@tiptap/react'
 import type { Node as RichNode } from '@tiptap/pm/model'
@@ -28,11 +30,12 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { plain } from './document'
+import { indexText, plain } from './document'
 import { protectTableMath } from './markdown'
 import './richtext.css'
 
 type Props = {
+  masks: Mask[]
   source: string
   onChange: (md: string) => void
   label: string
@@ -213,7 +216,46 @@ function FormulaDialog({ editor, initial, close }: { editor: Editor; initial: Fo
   )
 }
 
-export function RichText({ source, onChange, label, onCover, onCaret }: Props) {
+// Decorations are view-only. No styling is serialized into Markdown or undo history.
+function decorate(
+  doc: RichNode,
+  source: string,
+  masks: Mask[],
+  partial: { pos: number; from: number; to: number }[],
+) {
+  if (!masks.length) return DecorationSet.empty
+  const value = plain(source)
+  let cursor = 0
+  const marks: Decoration[] = []
+  doc.descendants((node, pos) => {
+    const text = node.text ?? leafText(node)
+    if (!text) return
+    const start = value.indexOf(text, cursor)
+    if (start < 0) return
+    cursor = start + text.length
+    for (const mask of masks) {
+      if (mask.start >= cursor) break
+      if (mask.end <= start) continue
+      const attrs = { class: 'rich-mask', 'data-rich-mask': mask.id }
+      if (node.isText)
+        marks.push(
+          Decoration.inline(
+            pos + Math.max(0, mask.start - start),
+            pos + Math.min(text.length, mask.end - start),
+            attrs,
+          ),
+        )
+      else if (node.attrs.latex) {
+        if (typeof Highlight !== 'undefined' && CSS.highlights && (mask.start > start || mask.end < cursor))
+          partial.push({ pos, from: mask.start - start, to: mask.end - start })
+        else marks.push(Decoration.node(pos, pos + node.nodeSize, attrs))
+      }
+    }
+  })
+  return DecorationSet.create(doc, marks)
+}
+
+export function RichText({ source, masks, onChange, label, onCover, onCaret }: Props) {
   const [formula, setFormula] = useState<Formula>()
   const [initial] = useState(() => protectTableMath(source))
   const last = useRef(source)
@@ -291,6 +333,33 @@ export function RichText({ source, onChange, label, onCover, onCaret }: Props) {
     },
     [label],
   )
+
+  useLayoutEffect(() => {
+    if (editor.isDestroyed) return
+    const doc = editor.state.doc
+    const partial: { pos: number; from: number; to: number }[] = []
+    const marks = decorate(doc, source, masks, partial)
+    editor.view.setProps({ decorations: (state) => (state.doc === doc ? marks : DecorationSet.empty) })
+    if (!partial.length) return
+    // Paint individual glyphs without modifying KaTeX's non-editable DOM.
+    const key = label.includes('背') ? 'nuoji-back' : 'nuoji-front'
+    const highlight = new Highlight()
+    for (const { pos, from, to } of partial) {
+      const el = editor.view.nodeDOM(pos)
+      if (!(el instanceof HTMLElement)) continue
+      for (const { node, start, end } of indexText(el).parts) {
+        if (start >= to || end <= from) continue
+        const range = new Range()
+        range.setStart(node, Math.max(0, from - start))
+        range.setEnd(node, Math.min(node.length, to - start))
+        highlight.add(range)
+      }
+    }
+    CSS.highlights.set(key, highlight)
+    return () => {
+      CSS.highlights.delete(key)
+    }
+  }, [editor, source, masks, label])
 
   // Only replace the document for an external edit. Sending the current
   // keystroke back through setContent disrupts Chinese IME and undo history.

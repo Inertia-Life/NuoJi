@@ -39,6 +39,8 @@ import { Content, Editor } from './Content'
 import { Mascot, Logo } from './Mascot'
 import { Sidebar } from './Sidebar'
 import { Grid } from './Grid'
+import { useCloud } from './useCloud'
+import { SyncButton, SyncDialog } from './SyncDialog'
 import { sortCards, type SortMode } from './sort'
 import { SortOptions, ViewOptions } from './ViewOptions'
 import { Dialogs, type Modal } from './Dialogs'
@@ -89,6 +91,7 @@ function App() {
   const [modal, dialog] = useState<Modal | null>(null)
   const [noticeText, notify] = useState('')
   const [storageError, fail] = useState(initial.failed)
+  const [cloudOpen, showCloud] = useState(false)
   const [collapsed, collapse] = useState(saved.folded || false)
   const [drawer, openDrawer] = useState(false)
   const [split, setSplit] = useState(false)
@@ -131,6 +134,27 @@ function App() {
     notify(msg)
     timer.current = window.setTimeout(() => notify(''), 2450)
   }
+  const cloud = useCloud(
+    projects,
+    (next) => {
+      setProjects(next)
+      const project = next.find((item) => item.id === p.id)
+      if (
+        !project ||
+        (!['all', 'stars', 'none'].includes(filter) && !project.categories.some((c) => c.id === filter))
+      )
+        filterBy('all')
+      if (!project) {
+        setProjectId(next[0].id)
+        setQuery('')
+      }
+      setUndo([])
+      select(null)
+    },
+    !!draft || !!modal,
+    storageError,
+    notice,
+  )
   useEffect(() => {
     if (initial.failed) return
     try {
@@ -673,6 +697,7 @@ function App() {
             </>
           )}
           <div className="app-actions">
+            {!draft && <SyncButton state={cloud.state} open={() => showCloud(true)} />}
             <button
               className="icon shortcuts"
               title="快捷键与帮助"
@@ -942,6 +967,16 @@ function App() {
           )}
         </div>
       </main>
+      {cloudOpen && (
+        <SyncDialog
+          {...cloud}
+          close={() => showCloud(false)}
+          backup={() => {
+            showCloud(false)
+            dialog({ kind: 'data' })
+          }}
+        />
+      )}
       {modal && (
         <Dialogs
           key={modal.kind}

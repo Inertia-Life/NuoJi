@@ -359,6 +359,7 @@ export function Editor({
           </>
         ) : (
           <RichText
+            masks={face.masks}
             source={face.source}
             onChange={replace}
             label={label}

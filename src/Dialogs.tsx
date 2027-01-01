@@ -101,7 +101,9 @@ function Backup({ projects, close, switchTo, notice }: Props) {
 
   return (
     <>
-      <p>卡片保存在这台设备的当前浏览器里。清理浏览器数据或更换设备前，请先下载备份。</p>
+      <p>
+        卡片默认保存在当前浏览器。可在右上角「云同步」连接 GitHub 私有仓库。清理浏览器数据前，请先下载备份。
+      </p>
       <p>
         备份包含全部 {projects.length} 个项目、分类、卡片正反面和遮盖。导入时会追加为新项目，保留现有数据。
       </p>
