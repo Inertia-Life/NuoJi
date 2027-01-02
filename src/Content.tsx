@@ -26,12 +26,19 @@ type ReadProps = {
   toggle: (id: string) => void
   shown: Set<string>
   active?: string
-  onImage: (index: number) => void
+  practice?: boolean
+  onImage: (index: number, studyOnly?: boolean) => void
 }
 type Tool = { x: number; y: number; pos?: Span; remove?: string; equation?: boolean }
 
-export function Content({ face, change, toggle, shown, active, onImage }: ReadProps) {
+export function Content({ face, change, toggle, shown, active, onImage, practice }: ReadProps) {
   const root = useRef<HTMLDivElement>(null)
+  const tap = useRef<{ timer: number; image: HTMLElement; x: number; y: number } | null>(null)
+  function cancelTap() {
+    if (tap.current) clearTimeout(tap.current.timer)
+    tap.current = null
+  }
+  useLayoutEffect(() => cancelTap, [face, practice])
   const [tool, show] = useState<Tool | null>(null)
   const html = useMemo(() => renderMarkdown(face.source), [face.source])
 
@@ -52,7 +59,7 @@ export function Content({ face, change, toggle, shown, active, onImage }: ReadPr
       img.draggable = false
       img.src = box.dataset.imageSrc!
       box.dataset.index = String(i)
-      box.title = '点击图片，放大或框选遮盖'
+      box.title = practice ? '单击放大背诵，双击编辑遮盖' : '点击图片，放大或框选遮盖'
       const edit = document.createElement('button')
       edit.type = 'button'
       edit.className = 'open-image'
@@ -60,7 +67,7 @@ export function Content({ face, change, toggle, shown, active, onImage }: ReadPr
       box.append(img, edit)
     })
     show(null)
-  }, [html, face.masks])
+  }, [html, face.masks, practice])
   useLayoutEffect(() => {
     const node = root.current!
     node.querySelectorAll('.image-answer').forEach((el) => el.remove())
@@ -160,11 +167,31 @@ export function Content({ face, change, toggle, shown, active, onImage }: ReadPr
           if (image) e.preventDefault()
           if (!image && !window.getSelection()?.isCollapsed) return
           if (mask) {
+            cancelTap()
             if (e.shiftKey) remove(mask)
             else toggle(mask)
             return
           }
-          if (image) return onImage(Number(image.dataset.index))
+          if (image) {
+            const index = Number(image.dataset.index)
+            const previous = tap.current
+            cancelTap()
+            if (!practice || target.closest('.open-image')) return onImage(index, false)
+            if (!e.detail) return onImage(index, true)
+            if (previous?.image === image && Math.hypot(previous.x - e.clientX, previous.y - e.clientY) < 32)
+              return onImage(index, false)
+            // Do not cover the image with the viewer before a second tap can land.
+            tap.current = {
+              image,
+              x: e.clientX,
+              y: e.clientY,
+              timer: window.setTimeout(() => {
+                tap.current = null
+                if (image.isConnected) onImage(index, true)
+              }, 320),
+            }
+            return
+          }
           const eq = target.closest('[data-tex]')
           if (!eq) return
           e.preventDefault()

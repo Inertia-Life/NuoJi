@@ -74,3 +74,17 @@
     gap: 5px;
   }
 }
+.backup-pick .update-project {
+  grid-column: 1 / -1;
+}
+.backup-panel .save-original {
+  width: 100%;
+}
+.backup-panel .update-summary {
+  background: #edf7f2;
+  border-radius: 9px;
+  padding: 12px;
+}
+.backup-panel .update-summary strong {
+  color: #a54728;
+}

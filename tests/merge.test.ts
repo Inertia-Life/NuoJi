@@ -28,6 +28,20 @@ const sample = (): Project[] => [
 ]
 const ids = (rows: { id: string }[]) => rows.map((r) => r.id)
 
+test('a cross-project move racing a review edit retains both without duplicate IDs', () => {
+  const base = sample()
+  base.push(empty('target'))
+  const a = structuredClone(base),
+    b = structuredClone(base)
+  const moved = a[0].cards.shift()!
+  a[1].cards.push({ ...moved, category: null })
+  b[0].cards[0].review = { stage: 1, reviewedAt: 100, dueAt: 101, mastered: false }
+  const { projects, conflicts } = merge(base, a, b)
+  assert.ok(conflicts)
+  assert.equal(projects[1].cards.length, 1)
+  assert.equal(projects[0].cards[0].review?.stage, 1)
+})
+
 test('concurrent image rectangles and text masks merge; conflict copies retain regions with distinct ids', () => {
   const base = sample()
   base[0].cards[0].front.source += '![图](data:image/png;base64,AA==)'
@@ -88,6 +102,47 @@ test('different faces and independent fields merge along with the newest edit ti
   assert.deepEqual(projects[0].cards[0], { ...a, back: b.back, category: 'other', updatedAt: 20 })
   assert.deepEqual(projects[0].categories[1], { ...left[0].categories[1], parent: 'other' })
   assert.deepEqual(merge(sample(), right, left).projects, projects)
+})
+
+test('the most recent review wins independently of edit times, masks and project intervals', () => {
+  const base = sample()
+  base[0].reviewDays = [1, 2, 3]
+  base[0].cards[0].review = { stage: 1, reviewedAt: 60, dueAt: 80, mastered: false }
+  const left = structuredClone(base),
+    right = structuredClone(base)
+  left[0].reviewDays = [1, 3, 5]
+  left[0].cards[0].review = { stage: 3, reviewedAt: 100, dueAt: 350, mastered: false }
+  left[0].cards[0].title = '新标题'
+  left[0].cards[0].updatedAt = 400
+  right[0].cards[0].review = { stage: 2, reviewedAt: 150, dueAt: 300, mastered: false }
+  right[0].cards[0].updatedAt = 150
+  right[0].cards[0].front.masks.push({ id: 'm', start: 0, end: 1 })
+  const result = merge(base, left, right)
+  assert.equal(result.conflicts, 0)
+  assert.deepEqual(result.projects[0].reviewDays, [1, 3, 5])
+  const card = result.projects[0].cards[0]
+  assert.deepEqual(card.review, right[0].cards[0].review)
+  assert.equal(card.updatedAt, 400)
+  assert.equal(card.title, '新标题')
+  assert.equal(card.front.masks.length, 1)
+  assert.deepEqual(merge(base, right, left), result)
+})
+
+test('a one-sided review reset propagates along with unrelated edits, and tied reviews converge', () => {
+  const base = sample()
+  base[0].cards[0].review = { stage: 2, reviewedAt: 60, dueAt: 80, mastered: false }
+  const left = structuredClone(base),
+    right = structuredClone(base)
+  delete left[0].cards[0].review
+  right[0].cards[0].starred = true
+  const result = merge(base, left, right)
+  assert.equal(result.projects[0].cards[0].review, undefined)
+  assert.equal(result.projects[0].cards[0].starred, true)
+  assert.deepEqual(merge(base, right, left), result)
+  left[0].cards[0].review = { stage: 3, reviewedAt: 100, dueAt: 150, mastered: false }
+  right[0].cards[0].review = { stage: 2, reviewedAt: 100, dueAt: null, mastered: true }
+  assert.equal(merge(base, left, right).projects[0].cards[0].review?.mastered, true)
+  assert.deepEqual(merge(base, right, left), merge(base, left, right))
 })
 
 test('one-sided reorder is preserved alongside independent additions, edits and deletions', () => {

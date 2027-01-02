@@ -164,6 +164,7 @@ $$x = \frac{a + b}{c}$$
 
   await button('全部显示').click()
   await button('背诵模式').click()
+  await button('背诵全部').click()
   await state('000')
   for (const [key, visible, active] of [
     ['ArrowRight', '100', 0],

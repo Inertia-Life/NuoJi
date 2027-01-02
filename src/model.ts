@@ -3,18 +3,26 @@ import { extraExamples } from './extraExamples'
 import { parseBackup } from './backup'
 
 export type Side = 'front' | 'back'
+export type Review = { stage: number; reviewedAt: number; dueAt: number | null; mastered: boolean }
 export type Category = { id: string; name: string; color: string; parent: string | null }
 export type Card = {
   id: string
   title: string
   category: string | null
   starred: boolean
+  review?: Review
   createdAt?: number
   updatedAt?: number
   front: FaceData
   back: FaceData
 }
-export type Project = { id: string; name: string; categories: Category[]; cards: Card[] }
+export type Project = {
+  id: string
+  name: string
+  categories: Category[]
+  cards: Card[]
+  reviewDays?: number[]
+}
 export const colors = ['#43aa85', '#6295df', '#eaac4c', '#a185d6', '#ec8290', '#39a9bf', '#cb8860', '#8c99a2']
 export const storageKey = 'nuoji.library.v1'
 export const newProject = (name: string): Project => ({ id: uid(), name, categories: [], cards: [] })

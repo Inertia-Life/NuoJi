@@ -46,6 +46,7 @@ try {
   await divider.dblclick()
   assert.equal(await divider.getAttribute('aria-valuenow'), '50')
   await click('背诵模式')
+  await click('背诵全部')
   for (let i = 0; i < 5; i++) await key('ArrowRight')
   assert.equal(await count('.front .uncovered'), 4)
   assert.equal(await count('.back .uncovered'), 1)

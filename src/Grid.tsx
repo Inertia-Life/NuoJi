@@ -1,11 +1,14 @@
 import { memo, type ReactNode } from 'react'
-import { Check, EyeOff, Folder, FolderInput, PencilLine, Star, Trash2, X } from 'lucide-react'
+import { Check, Copy, EyeOff, Folder, FolderInput, PencilLine, Star, Trash2, X } from 'lucide-react'
 import { indexText, maskCount, type FaceData } from './document'
 import { renderMarkdown } from './markdown'
 import { path, type Card, type Project } from './model'
 import './grid.css'
+import { reviewColor, reviewTitle, reviewText } from './review'
 
 type Props = {
+  now: number
+  editProgress: (id: string) => void
   project: Project
   list: Card[]
   current?: string
@@ -13,6 +16,7 @@ type Props = {
   pick: (id: string, shift: boolean, ctrl: boolean) => void
   select: (ids: string[] | null) => void
   assign: (ids: string[]) => void
+  transfer: (ids: string[]) => void
   remove: (ids: string[]) => void
   edit: (card: Card) => void
   toggleStar: (card: Card) => void
@@ -61,6 +65,8 @@ const Preview = memo(function Preview({ face }: { face: FaceData }) {
 })
 
 export function Grid({
+  now,
+  editProgress,
   project,
   list,
   current,
@@ -68,6 +74,7 @@ export function Grid({
   pick,
   select,
   assign,
+  transfer,
   remove,
   edit,
   toggleStar,
@@ -143,6 +150,14 @@ export function Grid({
                   <EyeOff />
                   {maskCount(front) + maskCount(back)} 处遮盖
                 </span>
+                <button
+                  className={'review-tag ' + reviewColor(card, now)}
+                  title={reviewTitle(card)}
+                  aria-label={'记忆状态「' + title + '」'}
+                  onClick={() => editProgress(id)}
+                >
+                  {reviewText(card, now)}
+                </button>
                 <button className="icon" title="编辑卡片" onClick={() => edit(card)}>
                   <PencilLine />
                 </button>
@@ -164,6 +179,14 @@ export function Grid({
           <button className="ghost" disabled={!selected.length} onClick={() => assign(selected)}>
             <FolderInput />
             批量移动
+          </button>
+          <button
+            className="ghost transfer-trigger"
+            disabled={!selected.length}
+            onClick={() => transfer(selected)}
+          >
+            <Copy />
+            复制或移动
           </button>
           <button className="ghost danger" disabled={!selected.length} onClick={() => remove(selected)}>
             <Trash2 />

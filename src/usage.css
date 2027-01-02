@@ -1,0 +1,115 @@
+.usage-consent {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  width: min(360px, calc(100vw - 32px));
+  padding: 16px;
+  color: #2b443a;
+  background: #fff;
+  border: 1px solid #d6e4dd;
+  border-radius: 16px;
+  box-shadow: 0 6px 30px #173b2e20;
+  font-size: 13px;
+}
+.app:is(.drawer, .editing) .usage-consent,
+body:has(dialog[open], .image-panel) .usage-consent {
+  display: none;
+}
+.usage-consent > .icon {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+}
+.usage-consent strong {
+  display: block;
+  padding-right: 22px;
+}
+.usage-consent > div,
+.usage-dialog h2,
+.usage-dialog dl > div,
+.usage-choice,
+.usage-refresh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.usage-consent > div {
+  justify-content: flex-end;
+}
+.usage-consent p,
+.modal.usage-dialog p {
+  margin: 9px 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #596b62;
+}
+.usage-dialog h2 svg,
+.usage-consent .secondary,
+.usage-refresh button,
+.usage-dialog a {
+  color: var(--green);
+}
+.usage-dialog dl {
+  margin: 0;
+  background: #f0f8f4;
+  padding: 6px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+.usage-dialog dl > div {
+  padding-block: 8px;
+}
+.usage-dialog dl > div + div {
+  border-top: 1px solid #ddeee5;
+}
+.usage-dialog dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--dark);
+  overflow-wrap: anywhere;
+}
+.usage-refresh {
+  color: #6d7c73;
+  font-size: 12px;
+}
+.usage-refresh button {
+  padding-inline: 10px;
+  gap: 4px;
+}
+.usage-choice {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+label.usage-choice {
+  cursor: pointer;
+}
+.usage-choice input {
+  appearance: none;
+  margin: 0;
+  padding: 3px;
+  width: 40px;
+  border: none;
+  border-radius: 18px;
+  background: #a2afa8;
+  cursor: pointer;
+}
+.usage-choice input:checked {
+  background: var(--green);
+}
+.usage-choice input::after {
+  display: block;
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+}
+.usage-choice input:checked::after {
+  transform: translateX(18px);
+}

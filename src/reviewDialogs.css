@@ -1,0 +1,150 @@
+.modal.review-dialog {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.modal.review-settings {
+  width: min(524px, 94vw);
+}
+.review-dialog header h2,
+.review-plan-row,
+.review-current > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.review-dialog header h2 svg {
+  width: 21px;
+  height: 21px;
+  color: var(--green);
+}
+.review-plan-row {
+  justify-content: space-between;
+  font-weight: 550;
+  margin-bottom: 14px;
+}
+.review-plan-row select {
+  padding-inline: 12px;
+  height: 38px;
+  min-width: 104px;
+}
+.review-choice {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f1f5f3;
+  margin-bottom: 16px;
+}
+.review-choice button {
+  flex: 1;
+  color: #5b6e64;
+  font-size: 13px;
+  font-weight: 550;
+  min-height: 37px;
+  gap: 5px;
+}
+.review-choice button[aria-pressed='true'] {
+  background: white;
+  color: var(--dark);
+  box-shadow: 0 1px 4px #1c52341c;
+}
+.review-choice button:hover {
+  color: var(--green);
+}
+.review-intervals {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px 9px;
+  margin: 15px 0 17px;
+}
+.review-intervals label {
+  font-size: 12px;
+  color: #63766b;
+}
+.review-intervals label:focus-within {
+  color: var(--green);
+}
+.review-intervals span {
+  display: block;
+  position: relative;
+  text-align: right;
+  margin-top: 4px;
+  padding-right: 9px;
+  line-height: 38px;
+  color: #829389;
+}
+.review-intervals input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0 24px 0 9px;
+  text-align: left;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: #263b31;
+  appearance: textfield;
+  background: transparent;
+}
+.review-intervals input::-webkit-inner-spin-button,
+.review-intervals input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.review-intervals input:invalid {
+  border-color: #e17979;
+}
+.modal.review-dialog p {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.modal.review-dialog p.review-hint {
+  margin-bottom: 0;
+  color: #5c7266;
+  background: #f4f8f6;
+  padding: 10px 12px;
+  border-radius: 10px;
+}
+.modal.review-dialog footer {
+  margin-top: 18px;
+}
+.review-current {
+  margin-bottom: 19px;
+  overflow-wrap: anywhere;
+}
+.review-current strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.review-current > div {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--dark);
+  gap: 6px;
+  line-height: 1.6;
+}
+.review-current > div.review-overdue {
+  color: #b82d36;
+}
+@media (max-width: 486px) {
+  .modal.review-dialog {
+    padding: 15px;
+  }
+  .review-intervals {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .review-intervals input,
+  .review-dialog select {
+    font-size: 16px;
+  }
+  .modal.review-dialog header {
+    margin-bottom: 13px;
+  }
+  .review-choice {
+    margin-bottom: 12px;
+  }
+  .review-intervals span {
+    line-height: 40px;
+  }
+}

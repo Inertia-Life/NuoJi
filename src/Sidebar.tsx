@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Search,
+  ChartNoAxesColumn,
   Plus,
   PanelLeftClose,
   Layers3,
@@ -22,6 +23,7 @@ import {
   Trash2,
   X,
   FolderInput,
+  Copy,
   CheckSquare,
   Square,
   Inbox,
@@ -33,8 +35,11 @@ import { useSidebarDrag } from './useSidebarDrag'
 import './drag.css'
 import { SortOptions } from './ViewOptions'
 import type { SortMode } from './sort'
+import { reviewColor, reviewTitle, reviewText } from './review'
 
 type Props = {
+  now: number
+  usage: () => void
   project: Project
   projects: Project[]
   list: Card[]
@@ -51,6 +56,7 @@ type Props = {
   select: (ids: string[] | null) => void
   reorder: (next: Project) => void
   assign: (ids: string[], category: string | null) => void
+  transfer: (ids: string[]) => void
   notice: (message: string) => void
   pick: (id: string, shift: boolean, ctrl: boolean) => void
   sort: SortMode
@@ -58,6 +64,8 @@ type Props = {
   ordered: Card[]
 }
 export function Sidebar({
+  now,
+  usage,
   project: p,
   projects,
   list,
@@ -74,6 +82,7 @@ export function Sidebar({
   select,
   reorder,
   assign,
+  transfer,
   notice,
   pick,
   sort,
@@ -212,7 +221,9 @@ export function Sidebar({
       <div className="brand">
         <Logo />
         <b>糯记卡片</b>
-        <small style={{ color: 'var(--green)', fontSize: 11, fontWeight: 600 }}>V1.0</small>
+        <button className="icon usage-open" title="网站统计" aria-label="网站统计" onClick={usage}>
+          <ChartNoAxesColumn />
+        </button>
         <button className="icon fold" title="收起侧边栏" aria-label="收起侧边栏" onClick={hide}>
           <PanelLeftClose />
         </button>
@@ -370,6 +381,16 @@ export function Sidebar({
             批量分类 ({selected.length})
           </button>
           <button
+            aria-label="复制或移动"
+            title="复制或移动"
+            className="transfer-trigger"
+            disabled={!selected.length}
+            onClick={() => transfer(selected)}
+          >
+            <Copy />
+            复制或移动
+          </button>
+          <button
             className="danger"
             title="删除选中卡片"
             disabled={!selected.length}
@@ -404,6 +425,9 @@ export function Sidebar({
                 {selected ? selected.includes(card.id) ? <CheckSquare /> : <Square /> : <FileText />}
               </span>
               <span className="truncate">{card.title}</span>
+              <small className={'review-tag ' + reviewColor(card, now)} title={reviewTitle(card)}>
+                {reviewText(card, now)}
+              </small>
               {card.starred && <Star className="fav" />}
             </button>
             {!selected && (

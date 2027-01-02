@@ -1,4 +1,74 @@
-import type { Project } from './model'
+import type { Card, Project } from './model'
+
+function uniqueTitles(cards: Card[]) {
+  const map = new Map<string, Card | null>()
+  for (const card of cards) {
+    const title = card.title.trim()
+    if (title && title !== '未命名卡片') map.set(title, map.has(title) ? null : card)
+  }
+  return map
+}
+
+// Resolve exact identities before considering a one-to-one title match.
+export function projectUpdate(source: Project, target: Project, library: Project[]) {
+  const oldIds = new Map(target.cards.map((c) => [c.id, c]))
+  const newIds = new Set(source.cards.map((c) => c.id))
+  const oldTitles = uniqueTitles(target.cards)
+  const newTitles = uniqueTitles(source.cards)
+  const used = new Set([target.id])
+  for (const p of library) {
+    if (p.id === target.id) continue
+    used.add(p.id)
+    for (const c of p.categories) used.add(c.id)
+    for (const c of p.cards) {
+      used.add(c.id)
+      for (const face of [c.front, c.back]) {
+        for (const m of [...face.masks, ...(face.imageMasks ?? [])]) used.add(m.id)
+      }
+    }
+  }
+  const claim = (id: string) => {
+    while (used.has(id)) id = crypto.randomUUID()
+    used.add(id)
+    return id
+  }
+  const project = structuredClone(source)
+  project.id = target.id
+  if (target.reviewDays) project.reviewDays = [...target.reviewDays]
+  let matched = 0,
+    carried = 0
+  for (const card of project.cards) {
+    const title = card.title.trim()
+    const byTitle = newTitles.get(title) && oldTitles.get(title)
+    const prev = oldIds.get(card.id) ?? (byTitle && !newIds.has(byTitle.id) ? byTitle : undefined)
+    if (prev) {
+      matched++
+      if (prev.review && (!card.review || prev.review.reviewedAt >= card.review.reviewedAt)) {
+        card.review = { ...prev.review }
+        carried++
+      }
+    }
+    card.id = claim(prev?.id ?? card.id)
+  }
+  const ids = new Map(project.categories.map((c) => [c.id, claim(c.id)]))
+  for (const c of project.categories) {
+    c.id = ids.get(c.id)!
+    if (c.parent !== null) c.parent = ids.get(c.parent)!
+  }
+  for (const c of project.cards) {
+    if (c.category !== null) c.category = ids.get(c.category)!
+    for (const face of [c.front, c.back]) {
+      for (const m of [...face.masks, ...(face.imageMasks ?? [])]) m.id = claim(m.id)
+    }
+  }
+  return {
+    project,
+    matched,
+    carried,
+    added: project.cards.length - matched,
+    removed: target.cards.length - matched,
+  }
+}
 
 function check(value: unknown): asserts value {
   if (!value) throw new Error('备份内容无效，请检查文件格式和数据完整性。')
@@ -6,6 +76,10 @@ function check(value: unknown): asserts value {
 
 function nonempty(value: unknown) {
   return typeof value === 'string' && value.trim().length > 0
+}
+
+function timestamp(time: number) {
+  return Number.isSafeInteger(time) && time >= 0 && time <= 8_640_000_000_000_000
 }
 
 export function parseBackup(raw: string): Project[] {
@@ -22,6 +96,11 @@ export function parseBackup(raw: string): Project[] {
       project && nonempty(project.name) && Array.isArray(project.categories) && Array.isArray(project.cards),
     )
     claim(project.id)
+    const days = project.reviewDays
+    if (days !== undefined) {
+      check(Array.isArray(days) && days.length > 0 && days.length <= 15)
+      check(days.every((n) => Number.isInteger(n) && n >= 1 && n <= 3650))
+    }
     const parents = new Map<string, string | null>()
     for (const category of project.categories) {
       check(category && nonempty(category.name))
@@ -47,9 +126,15 @@ export function parseBackup(raw: string): Project[] {
       check(card && typeof card.title === 'string' && typeof card.starred === 'boolean')
       check(card.category === null || parents.has(card.category))
       for (const time of [card.createdAt, card.updatedAt]) {
-        check(
-          time === undefined || (Number.isSafeInteger(time) && time >= 0 && time <= 8_640_000_000_000_000),
-        )
+        check(time === undefined || timestamp(time))
+      }
+      if (card.review !== undefined) {
+        check(card.review && typeof card.review.mastered === 'boolean')
+        const { stage, reviewedAt, dueAt, mastered } = card.review
+        // Existing reviews can outlive a change to a shorter project schedule.
+        check(Number.isInteger(stage) && stage >= (mastered ? 0 : 1) && stage <= 15)
+        check(timestamp(reviewedAt))
+        check(mastered ? dueAt === null : dueAt !== null && timestamp(dueAt) && dueAt > reviewedAt)
       }
       claim(card.id)
       for (const face of [card.front, card.back]) {
@@ -99,6 +184,7 @@ export function categoryBackup(project: Project, root: string): Project {
   return {
     id: project.id,
     name: project.name,
+    ...(project.reviewDays && { reviewDays: project.reviewDays }),
     categories: project.categories
       .filter((c) => selected.has(c.id))
       .map((c) => (c.id === root ? { ...c, parent: null } : c)),

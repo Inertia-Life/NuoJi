@@ -1,7 +1,55 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { categoryBackup, importCategory, importProjects, parseBackup } from '../src/backup.ts'
+import { categoryBackup, importCategory, importProjects, parseBackup, projectUpdate } from '../src/backup.ts'
 import type { Project } from '../src/model.ts'
+
+test('replace preserves recent progress and custom schedule, respecting ID priority and unique titles', () => {
+  const [p, q] = sample()
+  p.cards[1].title = '旧标题'
+  p.reviewDays = [4, 8]
+  const a = { stage: 1, reviewedAt: 10, dueAt: 20, mastered: false }
+  const b = { stage: 2, reviewedAt: 30, dueAt: null, mastered: true }
+  p.cards[0].review = b
+  p.cards[1].review = a
+  const next = structuredClone(p)
+  next.reviewDays = [1, 5]
+  next.cards[0].id = 'elsewhere'
+  next.cards[0].review = a
+  next.cards[1].title = '新标题'
+  next.cards[1].review = b
+  next.cards[0].back.source = '新版习题内容'
+  const r = projectUpdate(next, p, [p, q])
+  assert.equal(r.matched, 2)
+  assert.equal(r.carried, 1)
+  assert.equal(r.project.cards[0].id, p.cards[0].id)
+  assert.deepEqual(r.project.reviewDays, p.reviewDays)
+  assert.deepEqual(
+    r.project.cards.map((c) => c.review),
+    [b, b],
+  )
+  assert.equal(r.project.cards[0].back.source, '新版习题内容')
+  assert.notEqual(p.cards[0].back.source, '新版习题内容')
+  const copy = projectUpdate(next, q, [p, q]).project
+  assert.equal(copy.id, q.id)
+  parseBackup(JSON.stringify([p, copy]))
+})
+
+test('do not transfer progress on ambiguous titles or when exact id already claimed', () => {
+  const [p] = sample()
+  p.cards[0].review = { stage: 1, reviewedAt: 10, dueAt: 20, mastered: false }
+  const next = structuredClone(p)
+  delete next.cards[0].review
+  next.cards[0].id = 'other'
+  next.cards[1].title = next.cards[0].title
+  assert.equal(projectUpdate(next, p, [p]).carried, 0)
+  next.cards[1].id = p.cards[0].id
+  next.cards[1].title = 'rename'
+  const r = projectUpdate(next, p, [p])
+  assert.equal(r.removed, 1)
+  assert.equal(r.added, 1)
+  assert.equal(r.project.cards[0].review, undefined)
+  assert.deepEqual(r.project.cards[1].review, p.cards[0].review)
+})
 
 test('image regions survive partial backups, get new IDs on import and reject invalid bounds', () => {
   const [p, q] = sample()
@@ -61,6 +109,57 @@ function sample(): Project[] {
 test('a backup round-trips without requiring a browser', () => {
   const data = sample()
   assert.deepEqual(parseBackup(JSON.stringify(data)), data)
+})
+
+test('review settings and due dates survive export while imported branches use the target schedule', () => {
+  const [project, target] = sample()
+  project.reviewDays = [1, 2, 5, 9]
+  target.reviewDays = [3]
+  project.cards[0].review = { stage: 4, reviewedAt: 1200, dueAt: 5000, mastered: false }
+  project.cards[1].review = { stage: 0, reviewedAt: 2400, dueAt: null, mastered: true }
+  const [full] = importProjects(JSON.stringify([project]))
+  assert.deepEqual(full.reviewDays, project.reviewDays)
+  assert.deepEqual(
+    full.cards.map((c) => c.review),
+    project.cards.map((c) => c.review),
+  )
+  const [partial] = parseBackup(JSON.stringify([categoryBackup(project, 'a')]))
+  assert.deepEqual(partial.reviewDays, project.reviewDays)
+  const result = importCategory(partial, 'a', target, null)
+  assert.deepEqual(result.project.reviewDays, target.reviewDays)
+  assert.deepEqual(result.project.cards[0].review, project.cards[0].review)
+  assert.deepEqual(parseBackup(JSON.stringify([result.project])), [result.project])
+})
+
+test('review backups validate day intervals, stages and timestamps', () => {
+  const data = sample()
+  const project = data[0]
+  const parse = () => parseBackup(JSON.stringify(data))
+  for (const reviewDays of [null, '1', [], [0], [1.1], ['2'], [3651], Array(16).fill(1)]) {
+    Object.assign(project, { reviewDays })
+    assert.throws(parse)
+  }
+  project.reviewDays = Array(15).fill(3650)
+  const record = { stage: 15, reviewedAt: 100, dueAt: 1000, mastered: false }
+  project.cards[0].review = record
+  assert.deepEqual(parse(), data)
+  for (const invalid of [
+    { stage: 0 },
+    { stage: -1, mastered: true, dueAt: null },
+    { stage: 1.2 },
+    { stage: 16 },
+    { reviewedAt: -1 },
+    { reviewedAt: null },
+    { dueAt: null },
+    { dueAt: 100 },
+    { dueAt: '500' },
+    { dueAt: Number.MAX_SAFE_INTEGER },
+    { mastered: 'true' },
+    { mastered: true },
+  ]) {
+    Object.assign(project.cards[0], { review: { ...record, ...invalid } })
+    assert.throws(parse)
+  }
 })
 
 test('reject broken structure, duplicates, cycles and dangling or cross-project references', () => {

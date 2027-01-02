@@ -17,6 +17,20 @@ function same(a: unknown, b: unknown): boolean {
   )
 }
 
+function mergeReview(base: Card['review'], left: Card['review'], right: Card['review']) {
+  // A reset on one device must survive an unrelated content edit on the other.
+  if (same(left, base)) return right
+  if (same(right, base)) return left
+  if (!left || !right) return left ?? right
+  // Never combine a stage from one review with the due date from another.
+  const newer =
+    left.reviewedAt - right.reviewedAt ||
+    Number(left.mastered) - Number(right.mastered) ||
+    left.stage - right.stage ||
+    (left.dueAt ?? 0) - (right.dueAt ?? 0)
+  return newer >= 0 ? left : right
+}
+
 // Compare only IDs present in all three lists so an insertion or deletion
 // doesn't disguise a reorder. Attach new runs just before their next anchor.
 function order<T extends Row>(base: Map<string, T>, local: Map<string, T>, remote: Map<string, T>) {
@@ -107,8 +121,8 @@ export function mergeLibraries(
   }
 
   function metadata<T>(b: T | undefined, l: T, r: T): T {
-    if (l === r || r === b) return l
-    if (l === b) return r
+    if (same(l, r) || same(r, b)) return l
+    if (same(l, b)) return r
     conflicts++
     return l
   }
@@ -161,13 +175,21 @@ export function mergeLibraries(
         front: face(old?.front, mine.front, theirs.front),
         back: face(old?.back, mine.back, theirs.back),
       }
+      const review = mergeReview(old?.review, mine.review, theirs.review)
+      if (review) merged.review = review
+      else delete merged.review
       if (theirs.createdAt !== undefined)
         merged.createdAt = Math.min(mine.createdAt ?? theirs.createdAt, theirs.createdAt)
       if (theirs.updatedAt !== undefined)
         merged.updatedAt = Math.max(mine.updatedAt ?? theirs.updatedAt, theirs.updatedAt)
       if (clash) {
         if (alreadyCopied(l.cards, theirs)) return merged
-        if (alreadyCopied(r.cards, mine)) return theirs
+        if (alreadyCopied(r.cards, mine)) {
+          const kept = { ...theirs }
+          if (review) kept.review = review
+          else delete kept.review
+          return kept
+        }
         copies.push(duplicate(theirs))
         conflicts++
       }
@@ -212,10 +234,31 @@ export function mergeLibraries(
       }
       for (const id of path) resolved.add(id)
     }
-    return { id: l.id, name: name(b?.name, l.name, r.name), categories: [...tree.values()], cards: all }
+    const reviewDays = metadata(b?.reviewDays, l.reviewDays, r.reviewDays)
+    return {
+      id: l.id,
+      name: name(b?.name, l.name, r.name),
+      categories: [...tree.values()],
+      cards: all,
+      ...(reviewDays && { reviewDays }),
+    }
   }
 
   const projects = rows(base ?? [], local, remote, project)
+  // A move across projects can race an edit in the original project or a
+  // different move. Preserve both results without duplicating IDs in the library.
+  const seen = new Set<string>()
+  for (const [i, p] of projects.entries()) {
+    const cards = p.cards.map((card) => {
+      if (seen.has(card.id)) {
+        conflicts++
+        return duplicate(card)
+      }
+      seen.add(card.id)
+      return card
+    })
+    if (cards.some((c, j) => c !== p.cards[j])) projects[i] = { ...p, cards }
+  }
   // Each device may have deleted the other device's last remaining project.
   if (!projects.length && local.length) {
     projects.push(local[0])

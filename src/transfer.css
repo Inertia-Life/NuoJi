@@ -1,0 +1,66 @@
+.transfer-actions {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #f1f5f3;
+  border-radius: 12px;
+  margin-bottom: 18px;
+}
+.transfer-actions button {
+  flex: 1;
+  height: 38px;
+  color: #5b6e64;
+  font-weight: 550;
+}
+.transfer-actions button[aria-pressed='true'] {
+  color: var(--dark);
+  background: white;
+  box-shadow: 0 1px 4px #1c52341c;
+}
+.modal.transfer-dialog p {
+  font-size: 13px;
+}
+.modal.transfer-dialog select {
+  text-overflow: ellipsis;
+}
+.side-shell .batch {
+  display: grid;
+  grid-template-columns: auto 1fr 28px 28px;
+  gap: 2px;
+  padding: 4px 6px;
+}
+.batch button {
+  min-height: 27px;
+}
+.batch .transfer-trigger {
+  grid-column: 1/-1;
+  grid-row: 2;
+  border-top: 1px solid #daece2;
+  border-radius: 0;
+}
+.grid-selection .transfer-trigger {
+  color: var(--dark);
+}
+@media (max-width: 530px) {
+  .workspace .grid-selection {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .workspace .grid-selection .danger {
+    grid-column: auto;
+  }
+  .workspace .grid-selection .icon {
+    justify-self: end;
+  }
+  .workspace .grid-selection .ghost {
+    gap: 4px;
+    min-height: 34px;
+  }
+}
+@media (max-width: 375px) {
+  .workspace .grid-selection .ghost svg {
+    display: none;
+  }
+  .modal.transfer-dialog header h2 {
+    font-size: 16px;
+  }
+}

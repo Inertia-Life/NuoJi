@@ -38,6 +38,7 @@ try {
   }
   await page.goto(url)
   await button('背诵模式').tap()
+  await button('背诵全部').tap()
   await handle.waitFor()
   const original = await nav.boundingBox()
   assert.equal(original.y + original.height, 688)

@@ -32,11 +32,18 @@ import {
   RectangleVertical,
   Undo2,
   FlipHorizontal2,
+  CalendarClock,
+  Maximize,
+  Minimize,
+  RotateCcw,
+  Settings2,
 } from 'lucide-react'
 import { inGroup, path, newCard, type Project, type Card, type Side } from './model'
 import { loadLibrary, saveLibrary } from './libraryStorage'
 import { uid, cleanImages, faceImages, maskIds, maskCount, type FaceData } from './document'
 import { ImagePanel } from './ImagePanel'
+import { Transfer } from './Transfer.tsx'
+import { Usage } from './Usage'
 import { Content, Editor } from './Content'
 import { Mascot, Logo } from './Mascot'
 import { Sidebar } from './Sidebar'
@@ -47,12 +54,28 @@ import { sortCards, type SortMode } from './sort'
 import { SortOptions, ViewOptions } from './ViewOptions'
 import { Dialogs, type Modal } from './Dialogs'
 import { CardNavigation } from './CardNavigation'
+import { ReviewStart, useReviewClock } from './ReviewStart'
+import { useImmersion, useStudySwipe } from './useStudyGestures'
+import { ReviewSettings, CardProgress } from './ReviewDialogs'
+import { StudyComplete } from './StudyComplete'
+import {
+  grade,
+  isDue,
+  linearDays,
+  remember,
+  reviewColor,
+  reviewText,
+  reviewTitle,
+  startRound,
+  type Round,
+} from './review'
 import 'katex/dist/katex.min.css'
 import './styles.css'
 import './reading.css'
 import './responsive.css'
 import './views.css'
 import './practice.css'
+import './review.css'
 
 const initial = await loadLibrary()
 const prefKey = 'nuoji.preferences.v1'
@@ -100,13 +123,22 @@ function App() {
   const [noticeText, notify] = useState('')
   const [storageError, fail] = useState(initial.failed)
   const [cloudOpen, showCloud] = useState(false)
+  const [stats, showStats] = useState(() => new URLSearchParams(location.search).get('stats') === '1')
   const [collapsed, collapse] = useState(saved.folded || false)
   const [drawer, openDrawer] = useState(false)
   const [split, setSplit] = useState(false)
   const [ratio, setRatio] = useState(limit(Number(saved.split) || 50))
   const [side, setSide] = useState<Side>('front')
-  const [practice, study] = useState(false)
-  const [image, setImage] = useState<{ side: Side; key: string }>()
+  const [round, study] = useState<Round>()
+  const practice = !!round
+  const [reviewDialog, setReviewDialog] = useState<'start' | 'settings' | 'plan' | 'progress'>()
+  const [reviewCard, setReviewCard] = useState<string>()
+  const [preferFull, prefer] = useState(false)
+  const reviewing = p.cards.find((c) => c.id === reviewCard)
+  const now = useReviewClock(p.cards)
+  const days = p.reviewDays ?? linearDays
+  const [image, setImage] = useState<{ side: Side; key: string; studyOnly?: boolean }>()
+  const [transferIds, transfer] = useState<string[]>()
   const [shown, reveal] = useState(new Set<string>())
   const [focus, highlight] = useState<string>()
   const [menu, more] = useState(false)
@@ -116,7 +148,7 @@ function App() {
   const sheets = useRef<HTMLDivElement>(null)
   const titleField = useRef<HTMLInputElement>(null)
   const ordered = useMemo(() => sortCards(p.cards, sort), [p.cards, sort])
-  const list = useMemo(() => {
+  const filtered = useMemo(() => {
     const q = query.toLowerCase().trim()
     return ordered.filter(
       (c) =>
@@ -130,11 +162,18 @@ function App() {
           )),
     )
   }, [ordered, p, filter, query])
+  const dueCount = filtered.filter((c) => isDue(c.review, now)).length
+  const list = useMemo(() => {
+    if (!round?.todo.length) return filtered
+    const cards = new Map(p.cards.map((c) => [c.id, c]))
+    return round.todo.flatMap((id) => cards.get(id) ?? [])
+  }, [filtered, p.cards, round])
   const current = list.find((c) => c.id === cardId) || list[0]
   const card = draft || current
   const index = list.indexOf(current)
   const creating = draft && !p.cards.some((c) => c.id === draft.id)
   const sides: Side[] = split ? both : [side]
+  const nextDays = card && !card.review?.mastered ? days[card.review?.stage ?? 0] : undefined
   const picture = image && card && faceImages(card[image.side]).find((p) => p.key === image.key)
   const regions =
     image && card ? (card[image.side].imageMasks?.filter((m) => m.image === image.key) ?? []) : []
@@ -155,11 +194,17 @@ function App() {
     notify(msg)
     timer.current = window.setTimeout(() => notify(''), 2450)
   }
+  const { immersive, enter, leave } = useImmersion(practice, notice)
+  useStudySwipe(scroller, practice && !!round.todo.length && !picture && !reviewDialog, current?.id, rate)
   const cloud = useCloud(
     projects,
     (next) => {
       setProjects(next)
       const project = next.find((item) => item.id === p.id)
+      if (round && round.original.some((id) => !project?.cards.some((c) => c.id === id))) {
+        study(undefined)
+        notice('卡片已在其他设备删除，请重新开始背诵')
+      }
       if (
         !project ||
         (!['all', 'stars', 'none'].includes(filter) && !project.categories.some((c) => c.id === filter))
@@ -172,7 +217,7 @@ function App() {
       setUndo([])
       select(null)
     },
-    !!draft || !!modal,
+    !!draft || !!modal || !!reviewDialog || !!transferIds,
     storageError,
     notice,
   )
@@ -364,6 +409,7 @@ function App() {
   function duplicate() {
     const next = {
       ...current,
+      review: undefined,
       id: uid(),
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -379,11 +425,11 @@ function App() {
     if (list[index + step]) go(list[index + step].id)
     else notice(step < 0 ? '已经是第一张' : '已经是最后一张')
   }
-  function openImage(s: Side, index: number) {
+  function openImage(s: Side, index: number, studyOnly?: boolean) {
     const picture = faceImages(card[s])[index]
     if (!picture) return notice('请检查图片地址或切换到预览后重试')
     window.getSelection()?.removeAllRanges()
-    setImage({ side: s, key: picture.key })
+    setImage({ side: s, key: picture.key, studyOnly })
     highlight(undefined)
   }
   function changeFace(s: Side, face: FaceData) {
@@ -441,14 +487,55 @@ function App() {
         !masks.length ? '当前卡面没有遮盖' : direction === 1 ? '当前卡面已全部显示' : '当前卡面已全部遮盖',
       )
   }
-  function practiceMode(on: boolean) {
-    if (!card) return
-    if (on) setCardId(current.id)
-    study(on)
+  function editProgress(id: string) {
+    setReviewCard(id)
+    setReviewDialog('progress')
+    more(false)
+  }
+  function practiceMode(on: boolean, mode: Round['mode'] = 'all', replay?: string[]) {
+    if (on) {
+      const time = Date.now()
+      const ids = replay ?? filtered.filter((c) => mode === 'all' || isDue(c.review, time)).map((c) => c.id)
+      if (!ids.length) return notice('暂无到期卡片')
+      if (preferFull && !practice) enter()
+      setCardId(!replay && mode === 'all' && ids.includes(current?.id) ? current.id : ids[0])
+      study(startRound(mode, ids))
+    } else study(undefined)
+    setReviewDialog(undefined)
     more(false)
     all(false)
     select(null)
     openDrawer(false)
+  }
+  function rate(ok: boolean) {
+    if (!round || !current || !round.todo.length) return
+    const next = grade(round, current.id, ok)
+    if (ok) {
+      const review = remember(current.review, days, Date.now())
+      patch({ ...current, review })
+      if (next.todo.length)
+        notice(
+          review.mastered
+            ? '已记住'
+            : '下次复习 · ' +
+                new Date(review.dueAt!).toLocaleString('zh-CN', {
+                  month: 'numeric',
+                  day: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+        )
+    } else notice('已放到本轮末尾，稍后再练')
+    study(next)
+    if (next.todo.length) {
+      const id = next.todo[next.pass === round.pass ? index : 0] ?? next.todo[0]
+      setCardId(id)
+      if (id === current.id) {
+        all(false)
+        setSide('front')
+        scroller.current?.scrollTo(0, 0)
+      }
+    } else notify('')
   }
   function single(s: Side) {
     setSide(s)
@@ -506,7 +593,8 @@ function App() {
           window.getSelection()?.removeAllRanges()
           return
         }
-        if (practice) practiceMode(false)
+        if (immersive) leave()
+        else if (practice) practiceMode(false)
         else {
           select(null)
           openDrawer(false)
@@ -525,6 +613,10 @@ function App() {
         return
       }
       if (!card) return
+      if (practice && (k === '1' || k === '2') && !e.shiftKey) {
+        if (!e.repeat) rate(k === '2')
+        return
+      }
       if (inGrid) {
         if (k === 'r' && !e.repeat) practiceMode(true)
         return
@@ -618,6 +710,17 @@ function App() {
             {split ? <RectangleVertical /> : <FlipHorizontal2 />}
             {split ? '仅看' + label : '翻转'}
           </button>
+          {!draft && (!split || front) && (
+            <button
+              className={'review-tag face-progress ' + reviewColor(card, now)}
+              aria-label="记忆状态"
+              title={reviewTitle(card)}
+              onClick={() => editProgress(card.id)}
+            >
+              <CalendarClock />
+              {reviewText(card, now)}
+            </button>
+          )}
         </div>
         {!draft && (
           <>
@@ -651,7 +754,8 @@ function App() {
           />
         ) : face.source.trim() ? (
           <Content
-            onImage={(index) => openImage(s, index)}
+            practice={practice}
+            onImage={(index, studyOnly) => openImage(s, index, studyOnly)}
             key={practice ? 'practice' : 'read'}
             face={face}
             change={(data) => changeFace(s, data)}
@@ -682,6 +786,7 @@ function App() {
         (collapsed ? 'collapsed ' : '') +
         (drawer ? 'drawer ' : '') +
         (practice ? 'practice ' : '') +
+        (immersive ? 'immersive ' : '') +
         (draft ? 'editing' : '')
       }
     >
@@ -689,6 +794,9 @@ function App() {
       {!practice && (
         <div className="side-shell" inert={!sidebarOpen}>
           <Sidebar
+            usage={() => showStats(true)}
+            transfer={transfer}
+            now={now}
             project={p}
             projects={projects}
             current={current?.id}
@@ -718,7 +826,11 @@ function App() {
           {practice ? (
             <div className="studying">
               <Logo />
-              背诵模式
+              <span>{round.mode === 'due' ? '背诵过期' : '背诵全部'}</span>
+              <small>
+                已通过 {round.original.length - round.todo.length - round.later.length}/
+                {round.original.length}
+              </small>
             </div>
           ) : (
             <>
@@ -752,6 +864,16 @@ function App() {
             </>
           )}
           <div className="app-actions">
+            {practice && (
+              <button
+                className="icon immerse-switch"
+                aria-label={immersive ? '退出沉浸' : '沉浸模式'}
+                title={immersive ? '退出沉浸' : '沉浸模式'}
+                onClick={immersive ? leave : enter}
+              >
+                {immersive ? <Minimize /> : <Maximize />}
+              </button>
+            )}
             {!draft && <SyncButton state={cloud.state} open={() => showCloud(true)} />}
             <button
               className="icon shortcuts"
@@ -777,9 +899,14 @@ function App() {
                 </button>
               </>
             ) : (
-              <button className="primary study" disabled={!card} onClick={() => practiceMode(true)}>
+              <button
+                className="primary study"
+                aria-label="背诵模式"
+                onClick={() => setReviewDialog('start')}
+              >
                 <Play />
                 背诵模式
+                {dueCount > 0 && <b className="due-count">{dueCount}</b>}
               </button>
             )}
           </div>
@@ -827,6 +954,9 @@ function App() {
             </div>
           ) : inGrid ? (
             <Grid
+              transfer={transfer}
+              now={now}
+              editProgress={editProgress}
               project={p}
               list={list}
               current={current?.id}
@@ -854,6 +984,7 @@ function App() {
                 )}
                 {practice && (
                   <div className="progress">
+                    {round.pass > 1 && <strong>再练 · 第 {round.pass} 轮</strong>}
                     <b>{count}</b> / {masks.length} 处已显示
                   </div>
                 )}
@@ -915,6 +1046,15 @@ function App() {
                       </button>
                       {menu && (
                         <div className="popover">
+                          <button
+                            onClick={() => {
+                              more(false)
+                              setReviewDialog('settings')
+                            }}
+                          >
+                            <Settings2 />
+                            复习设置
+                          </button>
                           <button onClick={() => openModal({ kind: 'assign', ids: [card.id] })}>
                             <FolderInput />
                             设置分类
@@ -1017,14 +1157,95 @@ function App() {
                       <ChevronRight />
                     </button>
                   )}
+                  {practice && (
+                    <div className="review-grades">
+                      <button
+                        className="uncertain"
+                        aria-label="不确定"
+                        title="移到本轮末尾 (1)"
+                        onClick={() => rate(false)}
+                      >
+                        <RotateCcw />
+                        不确定<small>稍后再练</small>
+                      </button>
+                      <button
+                        className="remember"
+                        aria-label="记住"
+                        title="通过并安排下一次复习 (2)"
+                        onClick={() => rate(true)}
+                      >
+                        <Check />
+                        记住<small>{nextDays ? nextDays + ' 天后' : '已记住'}</small>
+                      </button>
+                    </div>
+                  )}
                 </CardNavigation>
               )}
             </div>
           )}
         </div>
       </main>
+      <Usage open={stats} close={() => showStats(false)} practice={practice} />
+      {transferIds && (
+        <Transfer
+          projects={projects}
+          project={p}
+          ids={transferIds}
+          close={() => transfer(undefined)}
+          save={(next, id, category, first, message) => {
+            switchTo(next, id)
+            filterBy(category ?? 'none')
+            go(first)
+            notice(message)
+          }}
+        />
+      )}
+      {reviewDialog === 'start' && (
+        <ReviewStart
+          immersive={preferFull}
+          prefer={prefer}
+          title={filterName + (query ? ' · 搜索「' + query + '」' : '')}
+          total={filtered.length}
+          due={dueCount}
+          start={(mode) => practiceMode(true, mode)}
+          settings={() => setReviewDialog('plan')}
+          close={() => setReviewDialog(undefined)}
+        />
+      )}
+      {(reviewDialog === 'settings' || reviewDialog === 'plan') && (
+        <ReviewSettings
+          days={days}
+          close={() => setReviewDialog(reviewDialog === 'plan' ? 'start' : undefined)}
+          save={(reviewDays) => update({ ...p, reviewDays })}
+        />
+      )}
+      {reviewDialog === 'progress' && reviewing && (
+        <CardProgress
+          card={reviewing}
+          days={days}
+          close={() => setReviewDialog(undefined)}
+          save={(review) => patch({ ...reviewing, review })}
+        />
+      )}
+      {round && !round.todo.length && (
+        <StudyComplete
+          total={round.original.length}
+          retries={round.retries}
+          close={() => practiceMode(false)}
+          again={() => practiceMode(true, round.mode, round.original)}
+        />
+      )}
       {image && picture && (
         <ImagePanel
+          studyOnly={image.studyOnly}
+          onToggleAll={(visible) => {
+            const next = new Set(shown)
+            for (const m of regions)
+              if (visible) next.add(m.id)
+              else next.delete(m.id)
+            reveal(next)
+            highlight(undefined)
+          }}
           src={picture.src}
           alt={picture.alt}
           masks={regions}

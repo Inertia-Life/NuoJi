@@ -64,6 +64,7 @@ try {
   await key('f')
   assert.equal(await revealed(), 0, 'Tab re-covers both sides')
   await click('背诵模式')
+  await click('背诵全部')
   await key('Tab')
   assert.equal(await revealed(), 4)
   await key('b')
