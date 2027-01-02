@@ -113,6 +113,85 @@ try {
   assert.equal(sample.front.masks.length, 6)
   assert.equal(sample.back.masks.length, 4)
   assert.equal(JSON.stringify(await library(a)).includes('test-only-not-a-credential'), false)
+  // Review data must travel through the actual serialized GitHub payload.
+  const snapshot = () => JSON.parse(Buffer.from(cloud.content, 'base64').toString('utf8'))[0]
+  const first = async (p) => (await library(p))[0].cards[0].review
+  const pull = async (p, expected) => {
+    await p.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await p.waitForFunction(
+      (value) =>
+        JSON.stringify(JSON.parse(localStorage.getItem('nuoji.library.v1'))[0].cards[0].review) ===
+        JSON.stringify(value),
+      expected,
+    )
+    await ok(p)
+  }
+  await btn(a, '背诵模式').click()
+  await btn(a, '复习设置').click()
+  await a.getByLabel('第 1 次间隔天数', { exact: true }).fill('4')
+  await btn(a, '保存设置').click()
+  await a.keyboard.press('Escape')
+  await btn(a, '记忆状态').click()
+  await btn(a, '复习中').click()
+  await a.locator('.stage-picker input').nth(3).check()
+  await btn(a, '保存状态').click()
+  await ok(a)
+  const scheduled = await first(a)
+  assert.equal(scheduled.stage, 4)
+  assert.deepEqual(snapshot().cards[0].review, scheduled)
+  await pull(b, scheduled)
+  assert.equal((await library(b))[0].reviewDays[0], 4)
+  assert.match(await b.locator('.face-progress').innerText(), /第4次/)
+  await btn(b, '背诵模式').click()
+  await btn(b, '背诵全部').click()
+  await btn(b, '不确定').click()
+  await btn(b, '退出背诵').click()
+  await ok(b)
+  const reset = await first(b)
+  assert.equal(reset.stage, 0)
+  assert.equal(reset.dueAt, null)
+  await pull(a, reset)
+  assert.match(await a.locator('.face-progress').innerText(), /未复习/)
+  await btn(a, '宫格').click()
+  await a.locator('.grid-check').first().click()
+  await a.locator('.grid-selection .start-selected').click()
+  await btn(a, '记住').click()
+  await a.locator('.review-sync[data-status=ok]').waitFor()
+  const restarted = await first(a)
+  assert.equal(restarted.stage, 1)
+  const due = new Date(restarted.reviewedAt)
+  due.setDate(due.getDate() + 4)
+  assert.equal(restarted.dueAt, due.getTime())
+  assert.deepEqual(snapshot().cards[0].review, restarted)
+  await btn(a, '结束背诵').click()
+  await btn(a, '阅读').click()
+  // Opening the study picker refreshes the other device without manual sync.
+  await btn(b, '背诵模式').click()
+  await b.waitForFunction(
+    () => JSON.parse(localStorage.getItem('nuoji.library.v1'))[0].cards[0].review.stage === 1,
+  )
+  await b.keyboard.press('Escape')
+  assert.deepEqual(await first(b), restarted)
+  // The uncertain action advanced this phone to the second card.
+  await b.keyboard.press('ArrowUp')
+  assert.equal(await b.locator('.title-row h1').innerText(), sample.title)
+  await btn(b, '记忆状态').click()
+  await btn(b, '已记住').click()
+  await btn(b, '保存状态').click()
+  await ok(b)
+  const mastered = await first(b)
+  assert.ok(mastered.mastered)
+  await pull(a, mastered)
+  await btn(a, '记忆状态').click()
+  await btn(a, '未复习').click()
+  await btn(a, '保存状态').click()
+  await ok(a)
+  const manualReset = await first(a)
+  assert.equal(manualReset.stage, 0)
+  assert.ok(manualReset.reviewedAt > mastered.reviewedAt)
+  await pull(b, manualReset)
+  assert.deepEqual(await library(a), await library(b))
+  console.log('✓ Two-way review sync, schedules, uncertain reset, completion, mastery and manual reset')
   const before = writes
   publicRepo = true
   await btn(a, '云同步').click()

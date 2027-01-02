@@ -63,6 +63,7 @@ import {
   isDue,
   linearDays,
   remember,
+  resetReview,
   reviewColor,
   reviewText,
   reviewTitle,
@@ -228,11 +229,12 @@ function App() {
         setQuery('')
       }
       setUndo([])
-      select(null)
+      select((ids) => (ids && project ? ids.filter((id) => project.cards.some((c) => c.id === id)) : null))
     },
-    !!draft || !!modal || !!reviewDialog || !!transferIds,
+    !!draft || !!modal || (!!reviewDialog && reviewDialog !== 'start') || !!transferIds,
     storageError,
     notice,
+    !!round?.todo.length,
   )
   useEffect(() => {
     if (initial.failed) return
@@ -551,7 +553,7 @@ function App() {
                 }),
         )
     } else {
-      patch({ ...current, review: { stage: 0, reviewedAt: Date.now(), dueAt: null, mastered: false } })
+      patch({ ...current, review: resetReview(Date.now()) })
       notice('已归零，本轮结束后再练')
     }
     study(next)
@@ -948,7 +950,10 @@ function App() {
                 <button
                   className="primary study"
                   aria-label="背诵模式"
-                  onClick={() => setReviewDialog('start')}
+                  onClick={() => {
+                    setReviewDialog('start')
+                    cloud.refresh()
+                  }}
                 >
                   <Play />
                   背诵模式
@@ -1293,6 +1298,7 @@ function App() {
         )}
         {round && !round.todo.length && (
           <StudyComplete
+            sync={cloud.state}
             total={round.original.length}
             retries={round.retries}
             close={() => practiceMode(false)}

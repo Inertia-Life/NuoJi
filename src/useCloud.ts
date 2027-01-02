@@ -32,6 +32,7 @@ export function useCloud(
   paused: boolean,
   failed: boolean,
   notice: (s: string) => void,
+  studying: boolean,
 ) {
   const [state, set] = useState<SyncState>(off)
   const session = useRef<Session | null>(null)
@@ -40,12 +41,23 @@ export function useCloud(
   const revision = useRef(0)
   const retry = useRef(0)
   const timer = useRef(0)
+  const wasStudying = useRef(studying)
+  const pendingSince = useRef<number | undefined>(undefined)
+  const flushAfterWrite = useRef(false)
   useLayoutEffect(() => {
     latest.current = { projects, apply, paused, failed, notice }
   })
   function queue(delay: number) {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => void sync(), delay)
+  }
+  function refresh() {
+    if (session.current && navigator.onLine && Date.now() >= retry.current) void sync()
+  }
+  function flushPending() {
+    if (!session.current || pendingSince.current === undefined) return
+    if (running.current) flushAfterWrite.current = true
+    else refresh()
   }
   async function sync(candidate?: Connection, persist = false, restoring = false) {
     const id = revision.current
@@ -138,6 +150,14 @@ export function useCloud(
         const time = Date.now()
         if (base !== uploaded) await checkpoint(repo, uploaded, time)
         check()
+        // A grade can land while IndexedDB is committing the checkpoint.
+        // Never report the previous snapshot as the latest one in that case.
+        if (latest.current.projects !== local && latest.current.projects !== result) {
+          set((s) => ({ ...s, status: 'pending' }))
+          queue(1600)
+          return
+        }
+        pendingSince.current = undefined
         if (merged.conflicts)
           latest.current.notice('同步时处理了 ' + merged.conflicts + ' 处冲突，请检查合并结果')
         retry.current = 0
@@ -171,7 +191,13 @@ export function useCloud(
       }))
     } finally {
       clearTimeout(timeout)
-      if (running.current === controller) running.current = null
+      if (running.current === controller) {
+        running.current = null
+        if (flushAfterWrite.current) {
+          flushAfterWrite.current = false
+          flushPending()
+        }
+      }
     }
   }
   useEffect(() => {
@@ -185,14 +211,19 @@ export function useCloud(
           set({ ...off, status: 'error', message: '无法读取同步设置，请允许本地存储并重新连接。' })
       })
     const resume = () => {
-      if (!document.hidden && navigator.onLine && session.current && Date.now() >= retry.current) void sync()
+      if (!document.hidden) refresh()
+    }
+    const visibility = () => {
+      if (document.hidden) flushPending()
+      else resume()
     }
     const online = () => {
       retry.current = 0
       resume()
     }
     const interval = setInterval(resume, 30000)
-    document.addEventListener('visibilitychange', resume)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', flushPending)
     window.addEventListener('online', online)
     window.addEventListener('focus', resume)
     return () => {
@@ -200,20 +231,33 @@ export function useCloud(
       running.current?.abort()
       clearInterval(interval)
       clearTimeout(timer.current)
-      document.removeEventListener('visibilitychange', resume)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', flushPending)
       window.removeEventListener('online', online)
       window.removeEventListener('focus', resume)
     }
   }, [])
-  useEffect(() => {
-    if (!session.current || paused || failed) return
+  useLayoutEffect(() => {
+    const ended = wasStudying.current && !studying
+    wasStudying.current = studying
+    if (!session.current || failed) return
     if (!same(session.current.cache?.projects, projects)) {
+      const now = Date.now()
+      pendingSince.current ??= now
       set((s) => ({ ...s, status: 'pending' }))
-      queue(Math.max(1800, retry.current - Date.now()))
-    } else queue(1200)
-  }, [projects, paused, failed])
+      if (paused) return
+      if (ended || document.hidden) flushPending()
+      // Batch rapid grading without postponing uploads indefinitely.
+      const delay = Math.min(1800, pendingSince.current + 8000 - now)
+      if (!running.current) queue(Math.max(0, delay, retry.current - now))
+    } else {
+      pendingSince.current = undefined
+      if (!paused && !running.current) queue(Math.max(1200, retry.current - Date.now()))
+    }
+  }, [projects, paused, failed, studying])
   return {
     state,
+    refresh,
     sync: () => void sync(),
     connect(repo: string, token: string, remembered: boolean) {
       if (running.current) return
@@ -223,6 +267,8 @@ export function useCloud(
     async disconnect() {
       revision.current++
       clearTimeout(timer.current)
+      pendingSince.current = undefined
+      flushAfterWrite.current = false
       running.current?.abort()
       running.current = null
       session.current = null

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseBackup } from '../src/backup.ts'
 import { mergeLibraries } from '../src/merge.ts'
+import { resetReview } from '../src/review.ts'
 import type { Project, Category, Card } from '../src/model.ts'
 
 const card = (id: string, category: string | null = null): Card => ({
@@ -126,6 +127,22 @@ test('the most recent review wins independently of edit times, masks and project
   assert.equal(card.title, '新标题')
   assert.equal(card.front.masks.length, 1)
   assert.deepEqual(merge(base, right, left), result)
+})
+
+test('a dated reset beats an older offline grade but a later retry starts a new schedule', () => {
+  const base = sample()
+  base[0].cards[0].review = { stage: 2, reviewedAt: 50, dueAt: 100, mastered: false }
+  const phone = structuredClone(base),
+    desktop = structuredClone(base)
+  phone[0].cards[0].review = resetReview(200)
+  desktop[0].cards[0].review = { stage: 3, reviewedAt: 150, dueAt: 450, mastered: false }
+  desktop[0].cards[0].title = '改过的题目'
+  const result = merge(base, phone, desktop)
+  assert.deepEqual(result.projects[0].cards[0].review, resetReview(200))
+  assert.equal(result.projects[0].cards[0].title, '改过的题目')
+  assert.deepEqual(merge(base, desktop, phone), result)
+  desktop[0].cards[0].review = { stage: 1, reviewedAt: 250, dueAt: 350, mastered: false }
+  assert.deepEqual(merge(base, phone, desktop).projects[0].cards[0].review, desktop[0].cards[0].review)
 })
 
 test('a one-sided review reset propagates along with unrelated edits, and tied reviews converge', () => {

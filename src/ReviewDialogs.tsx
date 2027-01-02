@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CalendarClock, Check, CircleCheck, Clock3, TrendingUp, X } from 'lucide-react'
 import type { Card, Review } from './model'
-import { advanceReview, curveDays, linearDays } from './review'
+import { advanceReview, curveDays, linearDays, resetReview } from './review'
 import './reviewDialogs.css'
 
 type BaseProps = { days: number[]; close: () => void }
@@ -176,15 +176,15 @@ export function CardProgress({
   days,
   save,
   close,
-}: BaseProps & { card: Card; save: (review: Review | undefined) => void }) {
+}: BaseProps & { card: Card; save: (review: Review) => void }) {
   const { review } = card
   const [state, setState] = useState<State>(review?.mastered ? '已记住' : review?.stage ? '复习中' : '未复习')
   const [stage, setStage] = useState(Math.min(days.length, review?.stage || 1))
   const due = review?.dueAt
   const overdue = due != null && due <= Date.now()
   function submit() {
-    if (state === '未复习') return save(undefined)
     const now = Date.now()
+    if (state === '未复习') return save(resetReview(now))
     save(
       state === '已记住'
         ? { stage: review?.stage ?? 0, reviewedAt: now, dueAt: null, mastered: true }

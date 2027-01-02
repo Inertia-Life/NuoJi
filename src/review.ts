@@ -26,6 +26,11 @@ export function reviewText({ review }: Card, now: number) {
   return '第' + review.stage + '次' + (isDue(review, now) ? ' · 到期' : '')
 }
 
+// Keep resets dated so an older offline grade cannot restore the old schedule.
+export function resetReview(now: number): Review {
+  return { stage: 0, reviewedAt: now, dueAt: null, mastered: false }
+}
+
 // Use local calendar dates to retain the device's wall-clock time across DST.
 export function advanceReview(stage: number, days: number[], now: number): Review {
   const date = new Date(now)

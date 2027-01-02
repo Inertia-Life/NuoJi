@@ -1,5 +1,6 @@
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { Check, RotateCcw } from 'lucide-react'
+import type { SyncState } from './SyncDialog'
 import './studyComplete.css'
 
 function Celebration() {
@@ -61,9 +62,20 @@ function Celebration() {
   )
 }
 
-type Props = { total: number; retries: number; close: () => void; again: () => void }
+type Props = { total: number; retries: number; close: () => void; again: () => void; sync: SyncState }
 
-export function StudyComplete({ total, retries, close, again }: Props) {
+const reviewSync = {
+  off: '记忆进度仅保留在本机',
+  connecting: '正在连接云端',
+  pending: '记忆进度待同步',
+  syncing: '正在同步记忆进度…',
+  ok: '记忆进度已同步',
+  offline: '记忆进度待联网同步',
+  paused: '记忆进度同步已暂停',
+  error: '同步失败，请查看云同步设置',
+}
+
+export function StudyComplete({ total, retries, close, again, sync }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const el = dialog.current!
@@ -94,6 +106,9 @@ export function StudyComplete({ total, retries, close, again }: Props) {
           '，一次通过'
         )}
       </p>
+      <small className="review-sync" role="status" data-status={sync.status}>
+        {reviewSync[sync.status]}
+      </small>
       <footer>
         <button className="primary" onClick={close}>
           <Check />

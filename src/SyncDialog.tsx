@@ -161,6 +161,9 @@ export function SyncDialog({ state, close, connect, sync, disconnect, backup }: 
         </button>
       </header>
       {status !== 'off' && <Status state={state} />}
+      <p className="sync-scope">
+        同步范围包括卡片、遮盖和复习计划。每张卡的记忆阶段、复习时间、下次到期时间、已记住和归零状态都会同步。
+      </p>
       {editing ? (
         <form onSubmit={submit} autoComplete="off">
           {!replacing && (

@@ -42,9 +42,20 @@
   letter-spacing: 0.02em;
 }
 .study-complete p {
-  margin: 10px 16px 24px;
+  margin: 10px 16px 6px;
   color: #587268;
   line-height: 1.7;
+}
+.review-sync {
+  display: block;
+  margin: 0 15px 20px;
+  color: #62746b;
+}
+.review-sync[data-status='ok'] {
+  color: var(--green);
+}
+.review-sync:is([data-status='error'], [data-status='offline']) {
+  color: #a04e23;
 }
 .study-complete b {
   color: var(--green);
