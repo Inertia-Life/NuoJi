@@ -57,10 +57,10 @@ try {
   await navigate(path.href)
   assert.equal(await panel.count(), 0)
   await navigate(site)
-  await button('关闭并拒绝统计').click()
-  await navigate(site)
-  assert.equal(await panel.count(), 0)
-  await start()
+  await panel.waitFor()
+  await page.keyboard.press('Escape')
+  assert.ok(await panel.isVisible())
+  assert.ok(await panel.evaluate((d) => d.matches(':modal')))
   assert.equal(requests.length, 0)
   await navigate(site + '?stats=1')
   assert.deepEqual(await values(), ['0', '0', '0'])
@@ -69,7 +69,7 @@ try {
   await page.evaluate(() => localStorage.removeItem('nuoji.usage.consent'))
   await navigate(site)
   const first = page.waitForResponse((r) => r.url().endsWith('_browsers'))
-  await button('同意统计').click()
+  await button('同意并继续').click()
   await first
   const studying = page.waitForResponse((r) => r.url().endsWith('_study'))
   await start()
@@ -85,7 +85,7 @@ try {
   fail = false
   await dialog.getByRole('switch').uncheck()
   await navigate(site)
-  await start()
+  await panel.waitFor()
   assert.deepEqual(totals, { visits: 2, browsers: 1, study: 1 })
   const count = requests.length
   await page.addInitScript(() => {
@@ -94,7 +94,7 @@ try {
     if (location.search.includes('gpc'))
       Object.defineProperty(navigator, 'globalPrivacyControl', { value: true })
   })
-  for (const blocked of ['?dnt', '?gpc', 'index.html']) {
+  for (const blocked of ['?dnt', '?gpc']) {
     await navigate(site + blocked)
     assert.equal(await panel.count(), 0)
     await start()
@@ -109,7 +109,9 @@ try {
     assert.equal(r.postData(), null)
   }
   assert.deepEqual(errors, [])
-  console.log('✓ Opt-in public counters, browser deduplication, read-only viewer, offline mode, DNT and GPC')
+  console.log(
+    '✓ Explicit consent gate, public counters, browser deduplication, read-only viewer, offline mode, DNT and GPC',
+  )
 } finally {
   await browser.close()
 }

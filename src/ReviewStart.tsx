@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { CalendarClock, ChevronRight, Layers3, Settings2, X } from 'lucide-react'
+import { Controls } from './Controls'
+import { useContext, useEffect, useRef, useState } from 'react'
+import { ListChecks, CalendarClock, ChevronRight, Layers3, Settings2, X } from 'lucide-react'
 import type { Card } from './model'
 import type { Round } from './review'
 
@@ -33,6 +34,10 @@ export function useReviewClock(cards: Card[]) {
 type Props = {
   immersive: boolean
   prefer: (value: boolean) => void
+  project: string
+  query: string
+  selected: number
+  choose: () => void
   title: string
   total: number
   due: number
@@ -40,7 +45,21 @@ type Props = {
   settings: () => void
   close: () => void
 }
-export function ReviewStart({ title, total, due, start, settings, close, immersive, prefer }: Props) {
+export function ReviewStart({
+  project,
+  query,
+  selected,
+  choose,
+  title,
+  total,
+  due,
+  start,
+  settings,
+  close,
+  immersive,
+  prefer,
+}: Props) {
+  const { hint } = useContext(Controls)
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dlg = ref.current!
@@ -65,7 +84,11 @@ export function ReviewStart({ title, total, due, start, settings, close, immersi
           <X />
         </button>
       </header>
-      <p className="truncate">{title}</p>
+      <div className="study-scope">
+        <small>当前列表 · {project}</small>
+        <strong>{title}</strong>
+        {query && <small>搜索「{query}」</small>}
+      </div>
       {(['all', 'due'] as const).map((mode) => {
         const all = mode === 'all'
         const name = all ? '背诵全部' : '背诵过期'
@@ -89,6 +112,19 @@ export function ReviewStart({ title, total, due, start, settings, close, immersi
           </button>
         )
       })}
+      <button className="start-choice free" aria-label="自由选择" onClick={choose}>
+        <ListChecks />
+        <span>
+          <strong>自由选择</strong>
+          <small>返回宫格，多选要背诵的卡片</small>
+        </span>
+        <ChevronRight />
+      </button>
+      {selected > 0 && (
+        <button className="primary selected-choice" onClick={() => start('selected')}>
+          背诵所选 · {selected} 张
+        </button>
+      )}
       <div className="review-options">
         <label>
           <input type="checkbox" checked={immersive} onChange={(e) => prefer(e.target.checked)} />
@@ -99,7 +135,9 @@ export function ReviewStart({ title, total, due, start, settings, close, immersi
           复习设置
         </button>
       </div>
-      <p className="gesture-help">左滑记住，右滑不确定。键盘按 2 记住，按 1 稍后再练。</p>
+      <p className="gesture-help">
+        左滑记住，右滑不确定。按 {hint('2')} 记住，按 {hint('1')} 归零再练。
+      </p>
     </dialog>
   )
 }

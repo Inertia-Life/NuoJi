@@ -76,6 +76,8 @@ import './responsive.css'
 import './views.css'
 import './practice.css'
 import './review.css'
+import { Controls, usePreferences } from './Controls'
+import './interaction.css'
 
 const initial = await loadLibrary()
 const prefKey = 'nuoji.preferences.v1'
@@ -106,6 +108,8 @@ function copyFace(face: FaceData): FaceData {
 }
 
 function App() {
+  const controls = usePreferences()
+  const { hint } = controls
   const [projects, setProjects] = useState(initial.projects)
   const [projectId, setProjectId] = useState(saved.project)
   const p = projects.find((p) => p.id === projectId) || projects[0]
@@ -119,11 +123,20 @@ function App() {
   const [grid, showGrid] = useState(saved.grid ?? false)
   const [sort, setSort] = useState<SortMode>(saved.sort ?? 'custom')
   const anchor = useRef<string | undefined>(undefined)
+  const subtract = useRef(false)
+  useEffect(() => {
+    if (!selected?.length) {
+      anchor.current = undefined
+      subtract.current = false
+    }
+  }, [selected])
   const [modal, dialog] = useState<Modal | null>(null)
   const [noticeText, notify] = useState('')
   const [storageError, fail] = useState(initial.failed)
   const [cloudOpen, showCloud] = useState(false)
-  const [stats, showStats] = useState(() => new URLSearchParams(location.search).get('stats') === '1')
+  const [stats, showStats] = useState(() =>
+    new URLSearchParams(location.search).getAll('stats').includes('1'),
+  )
   const [collapsed, collapse] = useState(saved.folded || false)
   const [drawer, openDrawer] = useState(false)
   const [split, setSplit] = useState(false)
@@ -313,11 +326,17 @@ function App() {
       if (a >= 0 && b >= 0) {
         anchor.current = first
         const range = list.slice(Math.min(a, b), Math.max(a, b) + 1).map((c) => c.id)
-        select(Array.from(new Set([...(selected || []), ...range])))
+        const ids = new Set(selected)
+        const remove = subtract.current || range.every((key) => ids.has(key))
+        for (const key of range)
+          if (remove) ids.delete(key)
+          else ids.add(key)
+        select([...ids])
         return
       }
     }
     anchor.current = id
+    subtract.current = !!selected?.includes(id)
     if (selected || ctrl || shift) {
       select(selected?.includes(id) ? selected.filter((s) => s !== id) : [...(selected || []), id])
     } else {
@@ -338,6 +357,7 @@ function App() {
   function choose(id: string) {
     setQuery('')
     anchor.current = undefined
+    subtract.current = false
     filterBy(id)
     if (!selected) setCardId(ordered.find((c) => inGroup(p, c, id))?.id)
     if (grid) openDrawer(false)
@@ -492,6 +512,11 @@ function App() {
     setReviewDialog('progress')
     more(false)
   }
+  function studySelected() {
+    const ids = new Set(selected)
+    const queue = ordered.filter((c) => ids.has(c.id)).map((c) => c.id)
+    if (queue.length) practiceMode(true, 'selected', queue)
+  }
   function practiceMode(on: boolean, mode: Round['mode'] = 'all', replay?: string[]) {
     if (on) {
       const time = Date.now()
@@ -525,7 +550,10 @@ function App() {
                   minute: '2-digit',
                 }),
         )
-    } else notice('已放到本轮末尾，稍后再练')
+    } else {
+      patch({ ...current, review: { stage: 0, reviewedAt: Date.now(), dueAt: null, mastered: false } })
+      notice('已归零，本轮结束后再练')
+    }
     study(next)
     if (next.todo.length) {
       const id = next.todo[next.pass === round.pass ? index : 0] ?? next.todo[0]
@@ -564,22 +592,22 @@ function App() {
   }
   useEffect(() => {
     function keys(e: KeyboardEvent) {
-      if (modal || document.querySelector('dialog[open]') || e.isComposing || e.altKey) return
-      const k = e.key.toLowerCase()
-      if (e.ctrlKey || e.metaKey) {
-        if (draft && k === 's') {
-          e.preventDefault()
-          save()
-        }
-        if (!draft && k === 'z' && undo.length && !(e.target as Element).closest('input')) {
-          e.preventDefault()
-          undoMask()
-        }
+      if (modal || document.querySelector('dialog[open]') || e.isComposing) return
+      const k = e.key === 'Escape' ? 'escape' : controls.action(e)
+      if (!k) return
+      if (draft && k === 'ctrl+s') {
+        e.preventDefault()
+        save()
         return
       }
       if ((e.target as Element).closest('input, textarea, select, [role=separator], [contenteditable=true]'))
         return
-      if (picture && ['tab', 'arrowleft', 'arrowright'].includes(k) && !e.shiftKey) {
+      if (!draft && k === 'ctrl+z' && undo.length) {
+        e.preventDefault()
+        undoMask()
+        return
+      }
+      if (picture && ['tab', 'arrowleft', 'arrowright'].includes(k)) {
         e.preventDefault()
         if (k === 'tab') {
           if (!e.repeat) toggleAll()
@@ -612,23 +640,30 @@ function App() {
         create()
         return
       }
-      if (!card) return
-      if (practice && (k === '1' || k === '2') && !e.shiftKey) {
+      if (!card && !(selected?.length && k === 'r')) return
+      if (practice && (k === '1' || k === '2')) {
+        e.preventDefault()
         if (!e.repeat) rate(k === '2')
         return
       }
-      if (inGrid) {
-        if (k === 'r' && !e.repeat) practiceMode(true)
+      if (k === 'r') {
+        e.preventDefault()
+        if (!e.repeat) {
+          if (!practice && selected?.length) studySelected()
+          else practiceMode(!practice)
+        }
         return
       }
-      if (k === 'tab' && !e.shiftKey && !menu && !document.querySelector('.projects, .selection-tool')) {
+      if (inGrid) return
+      if (k === 'tab' && !menu && !document.querySelector('.projects, .selection-tool')) {
         e.preventDefault()
         if (!e.repeat) toggleAll()
         return
       }
+      if (k === 'f' || k === 'b') e.preventDefault()
       if (k === 'f') flip()
       if (k === 'b') layout()
-      if (k === 'r' && !e.repeat) practiceMode(!practice)
+
       if (
         !['arrowleft', 'arrowright', 'arrowup', 'arrowdown'].includes(k) ||
         menu ||
@@ -704,7 +739,7 @@ function App() {
           </span>
           <button
             className="flip"
-            title={split ? '只看' + label : '翻转卡片 (F)'}
+            title={split ? '只看' + label : '翻转卡片 (' + hint('f') + ')'}
             onClick={() => (split ? single(s) : flip())}
           >
             {split ? <RectangleVertical /> : <FlipHorizontal2 />}
@@ -780,528 +815,556 @@ function App() {
   }
 
   return (
-    <div
-      className={
-        'app ' +
-        (collapsed ? 'collapsed ' : '') +
-        (drawer ? 'drawer ' : '') +
-        (practice ? 'practice ' : '') +
-        (immersive ? 'immersive ' : '') +
-        (draft ? 'editing' : '')
-      }
-    >
-      {drawer && <div className="scrim" onClick={() => openDrawer(false)} />}
-      {!practice && (
-        <div className="side-shell" inert={!sidebarOpen}>
-          <Sidebar
-            usage={() => showStats(true)}
-            transfer={transfer}
-            now={now}
-            project={p}
-            projects={projects}
-            current={current?.id}
-            filter={filter}
-            choose={choose}
-            list={list}
-            query={query}
-            reorder={reorder}
-            assign={assign}
-            notice={notice}
-            setQuery={setQuery}
-            selected={selected}
-            select={select}
-            pick={pick}
-            ordered={ordered}
-            sort={sort}
-            setSort={changeSort}
-            switchTo={switchTo}
-            create={create}
-            dialog={openModal}
-            hide={() => (mobile() ? openDrawer(false) : collapse(true))}
-          />
-        </div>
-      )}
-      <main>
-        <header className="appbar">
-          {practice ? (
-            <div className="studying">
-              <Logo />
-              <span>{round.mode === 'due' ? '背诵过期' : '背诵全部'}</span>
-              <small>
-                已通过 {round.original.length - round.todo.length - round.later.length}/
-                {round.original.length}
-              </small>
-            </div>
-          ) : (
-            <>
-              {!draft && (
-                <button
-                  className="icon show-side"
-                  title="展开侧边栏"
-                  aria-label="展开侧边栏"
-                  onClick={() => (mobile() ? openDrawer(true) : collapse(false))}
-                >
-                  <PanelLeftOpen />
-                </button>
-              )}
-              <div className="trail">
-                <Layers3 />
-                <span className="truncate">{p.name}</span>
-                {inGrid ? (
-                  <>
-                    <ChevronRight />
-                    <b className="truncate">{filterName}</b>
-                  </>
-                ) : (
-                  card && (
-                    <>
-                      <ChevronRight />
-                      {catButton()}
-                    </>
-                  )
-                )}
-              </div>
-            </>
-          )}
-          <div className="app-actions">
-            {practice && (
-              <button
-                className="icon immerse-switch"
-                aria-label={immersive ? '退出沉浸' : '沉浸模式'}
-                title={immersive ? '退出沉浸' : '沉浸模式'}
-                onClick={immersive ? leave : enter}
-              >
-                {immersive ? <Minimize /> : <Maximize />}
-              </button>
-            )}
-            {!draft && <SyncButton state={cloud.state} open={() => showCloud(true)} />}
-            <button
-              className="icon shortcuts"
-              title="快捷键与帮助"
-              aria-label="快捷键与帮助"
-              onClick={() => openModal({ kind: 'help' })}
-            >
-              <Keyboard />
-            </button>
-            {practice ? (
-              <button className="secondary" onClick={() => practiceMode(false)}>
-                <X />
-                退出背诵<kbd>Esc</kbd>
-              </button>
-            ) : draft ? (
-              <>
-                <button className="ghost" onClick={() => edit(null)}>
-                  取消
-                </button>
-                <button className="primary" onClick={save}>
-                  <Check />
-                  保存卡片
-                </button>
-              </>
-            ) : (
-              <button
-                className="primary study"
-                aria-label="背诵模式"
-                onClick={() => setReviewDialog('start')}
-              >
-                <Play />
-                背诵模式
-                {dueCount > 0 && <b className="due-count">{dueCount}</b>}
-              </button>
-            )}
-          </div>
-        </header>
-        {storageError && (
-          <div className="warning">
-            本地存储不可用，修改暂时保留在当前页面。
-            <button onClick={() => dialog({ kind: 'data' })}>导出备份</button>
+    <Controls.Provider value={controls}>
+      <div
+        onContextMenu={(e) => {
+          if (controls.quiet && (e.target as Element).closest('.prose,.editor textarea')) e.preventDefault()
+        }}
+        className={
+          'app ' +
+          (controls.quiet ? 'quiet-selection ' : '') +
+          (collapsed ? 'collapsed ' : '') +
+          (drawer ? 'drawer ' : '') +
+          (practice ? 'practice ' : '') +
+          (immersive ? 'immersive ' : '') +
+          (draft ? 'editing' : '')
+        }
+      >
+        {drawer && <div className="scrim" onClick={() => openDrawer(false)} />}
+        {!practice && (
+          <div className="side-shell" inert={!sidebarOpen}>
+            <Sidebar
+              studySelected={studySelected}
+              usage={() => showStats(true)}
+              transfer={transfer}
+              now={now}
+              project={p}
+              projects={projects}
+              current={current?.id}
+              filter={filter}
+              choose={choose}
+              list={list}
+              query={query}
+              reorder={reorder}
+              assign={assign}
+              notice={notice}
+              setQuery={setQuery}
+              selected={selected}
+              select={select}
+              pick={pick}
+              ordered={ordered}
+              sort={sort}
+              setSort={changeSort}
+              switchTo={switchTo}
+              create={create}
+              dialog={openModal}
+              hide={() => (mobile() ? openDrawer(false) : collapse(true))}
+            />
           </div>
         )}
-        <div
-          className={'workspace ' + (inGrid ? 'show-grid ' : '') + (draft && preview ? 'live-mode' : '')}
-          ref={scroller}
-        >
-          {inGrid && (
-            <div className="grid-head">
-              <ViewOptions grid view={view} edit={() => startEdit(current)} />
-              <SortOptions mode={sort} change={changeSort} />
-              <button className="secondary" onClick={() => select(selected ? null : [])}>
-                <Check />
-                {selected ? '完成' : '多选'}
+        <main>
+          <header className="appbar">
+            {practice ? (
+              <div className="studying">
+                <Logo />
+                <span>
+                  {round.mode === 'selected' ? '背诵所选' : round.mode === 'due' ? '背诵过期' : '背诵全部'}
+                </span>
+                <small>
+                  已通过 {round.original.length - round.todo.length - round.later.length}/
+                  {round.original.length}
+                </small>
+              </div>
+            ) : (
+              <>
+                {!draft && (
+                  <button
+                    className="icon show-side"
+                    title="展开侧边栏"
+                    aria-label="展开侧边栏"
+                    onClick={() => (mobile() ? openDrawer(true) : collapse(false))}
+                  >
+                    <PanelLeftOpen />
+                  </button>
+                )}
+                <div className="trail">
+                  <Layers3 />
+                  <span className="truncate">{p.name}</span>
+                  {inGrid ? (
+                    <>
+                      <ChevronRight />
+                      <b className="truncate">{filterName}</b>
+                    </>
+                  ) : (
+                    card && (
+                      <>
+                        <ChevronRight />
+                        {catButton()}
+                      </>
+                    )
+                  )}
+                </div>
+              </>
+            )}
+            <div className="app-actions">
+              {practice && (
+                <button
+                  className="icon immerse-switch"
+                  aria-label={immersive ? '退出沉浸' : '沉浸模式'}
+                  title={immersive ? '退出沉浸' : '沉浸模式'}
+                  onClick={immersive ? leave : enter}
+                >
+                  {immersive ? <Minimize /> : <Maximize />}
+                </button>
+              )}
+              {!draft && <SyncButton state={cloud.state} open={() => showCloud(true)} />}
+              <button
+                className="icon shortcuts"
+                title="快捷键与帮助"
+                aria-label="快捷键与帮助"
+                onClick={() => openModal({ kind: 'help' })}
+              >
+                <Keyboard />
               </button>
-              <button className="primary" onClick={create}>
-                <Plus />
-                新建卡片
-              </button>
+              {practice ? (
+                <button className="secondary" aria-label="退出背诵" onClick={() => practiceMode(false)}>
+                  <X />
+                  退出背诵<kbd>Esc</kbd>
+                </button>
+              ) : draft ? (
+                <>
+                  <button className="ghost" onClick={() => edit(null)}>
+                    取消
+                  </button>
+                  <button className="primary" onClick={save}>
+                    <Check />
+                    保存卡片
+                  </button>
+                </>
+              ) : (
+                <button
+                  className="primary study"
+                  aria-label="背诵模式"
+                  onClick={() => setReviewDialog('start')}
+                >
+                  <Play />
+                  背诵模式
+                  {dueCount > 0 && <b className="due-count">{dueCount}</b>}
+                </button>
+              )}
+            </div>
+          </header>
+          {storageError && (
+            <div className="warning">
+              本地存储不可用，修改暂时保留在当前页面。
+              <button onClick={() => dialog({ kind: 'data' })}>导出备份</button>
             </div>
           )}
-          {!card ? (
-            <div className="empty">
-              <Mascot />
-              <h2>
-                {query ? '没有找到相关卡片' : filter === 'stars' ? '还没有收藏的卡片' : '这里还没有卡片'}
-              </h2>
-              {query || filter === 'stars' ? (
-                <button className="secondary" onClick={() => choose('all')}>
-                  查看全部卡片
+          <div
+            className={'workspace ' + (inGrid ? 'show-grid ' : '') + (draft && preview ? 'live-mode' : '')}
+            ref={scroller}
+          >
+            {inGrid && (
+              <div className="grid-head">
+                <ViewOptions grid view={view} edit={() => startEdit(current)} />
+                <SortOptions mode={sort} change={changeSort} />
+                <button className="secondary" onClick={() => select(selected ? null : [])}>
+                  <Check />
+                  {selected ? '完成' : '多选'}
                 </button>
-              ) : (
                 <button className="primary" onClick={create}>
                   <Plus />
                   新建卡片
                 </button>
-              )}
-            </div>
-          ) : inGrid ? (
-            <Grid
-              transfer={transfer}
-              now={now}
-              editProgress={editProgress}
-              project={p}
-              list={list}
-              current={current?.id}
-              selected={selected}
-              pick={pick}
-              select={select}
-              assign={(ids) => openModal({ kind: 'assign', ids })}
-              remove={(ids) => openModal({ kind: 'deleteCard', ids })}
-              edit={startEdit}
-              toggleStar={(c) => patch({ ...c, starred: !c.starred })}
-            />
-          ) : (
-            <div className={'desk ' + (split ? 'dual' : '')}>
-              <div className="toolbar">
-                {!practice && !draft && <ViewOptions grid={false} view={view} edit={() => startEdit(card)} />}
-                {draft && (
-                  <input
-                    className="title-input"
-                    maxLength={200}
-                    placeholder="输入卡片标题"
-                    ref={titleField}
-                    value={draft.title}
-                    onChange={(e) => edit({ ...draft, title: e.target.value })}
-                  />
-                )}
-                {practice && (
-                  <div className="progress">
-                    {round.pass > 1 && <strong>再练 · 第 {round.pass} 轮</strong>}
-                    <b>{count}</b> / {masks.length} 处已显示
-                  </div>
-                )}
-                <div className="tools">
-                  {draft && (
-                    <>
-                      <button
-                        className={sourceMode ? 'on' : ''}
-                        title={sourceMode ? '切换到富文本' : '切换到 Markdown 源码'}
-                        aria-pressed={sourceMode}
-                        onClick={() => showSource(!sourceMode)}
-                      >
-                        {sourceMode ? <PencilLine /> : <CodeXml />}
-                        {sourceMode ? '富文本' : '源码'}
-                      </button>
-                      <button
-                        className={'preview-button ' + (preview ? 'on' : '')}
-                        title={preview ? '关闭实时预览' : '打开实时预览'}
-                        aria-pressed={preview}
-                        onClick={() => {
-                          if (!preview && split) single(side)
-                          showPreview(!preview)
-                        }}
-                      >
-                        {preview ? <PanelRightClose /> : <PanelRightOpen />}实时预览
-                      </button>
-                    </>
-                  )}
-                  {!draft && (
-                    <>
-                      <button
-                        title={toggleLabel}
-                        aria-label={toggleLabel}
-                        onClick={toggleAll}
-                        disabled={!allIds.length}
-                      >
-                        {hasHidden || !allIds.length ? <Eye /> : <EyeOff />}
-                        <span>{toggleLabel}</span>
-                      </button>
-                      <kbd className="toggle-key" title="Tab 切换整张卡片的遮盖状态">
-                        Tab
-                      </kbd>
-                      <i />
-                    </>
-                  )}
-                  <button
-                    className={split ? 'layout-toggle on' : 'layout-toggle'}
-                    aria-label={split ? '收起背面' : '双面并排'}
-                    title={split ? '收起背面 (B)' : '展开背面，左右并排 (B)'}
-                    onClick={layout}
-                  >
-                    {split ? <RectangleVertical /> : <Columns2 />}
-                    <span>{split ? '收起背面' : '双面并排'}</span>
-                  </button>
-                  {!practice && !draft && (
-                    <div className="more-wrap">
-                      <button className="icon" title="更多操作" onClick={() => more(!menu)}>
-                        <Ellipsis />
-                      </button>
-                      {menu && (
-                        <div className="popover">
-                          <button
-                            onClick={() => {
-                              more(false)
-                              setReviewDialog('settings')
-                            }}
-                          >
-                            <Settings2 />
-                            复习设置
-                          </button>
-                          <button onClick={() => openModal({ kind: 'assign', ids: [card.id] })}>
-                            <FolderInput />
-                            设置分类
-                          </button>
-                          <button
-                            disabled={!undo.length}
-                            onClick={() => {
-                              undoMask()
-                              more(false)
-                            }}
-                          >
-                            <Undo2 />
-                            撤销遮盖操作
-                          </button>
-                          <button onClick={duplicate}>
-                            <Copy />
-                            复制卡片
-                          </button>
-                          <hr />
-                          <button
-                            className="danger"
-                            onClick={() => openModal({ kind: 'deleteCard', ids: [card.id] })}
-                          >
-                            <Trash2 />
-                            删除卡片
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
               </div>
-              <article className="paper">
-                <div className="pages" ref={sheets} style={{ '--left': ratio + '%' } as CSSProperties}>
-                  {sides.map(faceView)}
-                  {split && divider()}
-                </div>
-                {!draft && (
-                  <div className="paper-foot">
-                    {practice ? (
-                      <span className="practice-help">
-                        <kbd>←</kbd>
-                        <kbd>→</kbd>逐项遮盖或显示<kbd>↑</kbd>
-                        <kbd>↓</kbd>切换卡片
-                        <span className="practice-select">
-                          <MousePointer2 />
-                          划选添加遮盖
-                        </span>
-                      </span>
-                    ) : (
-                      <span>
-                        <MousePointer2 />
-                        选中文字或公式即可添加遮盖
-                      </span>
-                    )}
-                    <div className="meter" title={'已显示 ' + count + ' / ' + masks.length + ' 处'}>
-                      {masks.length > 0 && masks.length <= 12 && (
-                        <div className="dots">
-                          {masks.map((id) => (
-                            <i key={id} className={shown.has(id) ? 'done' : ''} />
-                          ))}
-                        </div>
-                      )}
-                      {count} / {masks.length} 已显示
-                    </div>
-                  </div>
+            )}
+            {!card ? (
+              <div className="empty">
+                <Mascot />
+                <h2>
+                  {query ? '没有找到相关卡片' : filter === 'stars' ? '还没有收藏的卡片' : '这里还没有卡片'}
+                </h2>
+                {query || filter === 'stars' ? (
+                  <button className="secondary" onClick={() => choose('all')}>
+                    查看全部卡片
+                  </button>
+                ) : (
+                  <button className="primary" onClick={create}>
+                    <Plus />
+                    新建卡片
+                  </button>
                 )}
-              </article>
-              {!draft && (
-                <CardNavigation practice={practice}>
-                  {practice && (
-                    <button className="secondary step" disabled={!count} onClick={() => step(-1)}>
-                      <ChevronLeft />
-                      遮盖上一处
-                    </button>
+              </div>
+            ) : inGrid ? (
+              <Grid
+                studySelected={studySelected}
+                transfer={transfer}
+                now={now}
+                editProgress={editProgress}
+                project={p}
+                list={list}
+                current={current?.id}
+                selected={selected}
+                pick={pick}
+                select={select}
+                assign={(ids) => openModal({ kind: 'assign', ids })}
+                remove={(ids) => openModal({ kind: 'deleteCard', ids })}
+                edit={startEdit}
+                toggleStar={(c) => patch({ ...c, starred: !c.starred })}
+              />
+            ) : (
+              <div className={'desk ' + (split ? 'dual' : '')}>
+                <div className="toolbar">
+                  {!practice && !draft && (
+                    <ViewOptions grid={false} view={view} edit={() => startEdit(card)} />
                   )}
-                  <button className="page-button" title="上一张" disabled={!index} onClick={() => move(-1)}>
-                    {practice ? <ArrowUp /> : <ChevronLeft />}
-                  </button>
-                  <span className={list.length > 99 ? 'long-count' : undefined}>
-                    <b>{index + 1}</b>
-                    <i>/</i>
-                    {list.length}
-                  </span>
-                  <button
-                    className="page-button"
-                    title="下一张"
-                    disabled={index === list.length - 1}
-                    onClick={() => move(1)}
-                  >
-                    {practice ? <ArrowDown /> : <ChevronRight />}
-                  </button>
-                  {practice && (
-                    <button
-                      className="primary step"
-                      disabled={count === masks.length}
-                      onClick={() => step(1)}
-                    >
-                      显示下一处
-                      <ChevronRight />
-                    </button>
+                  {draft && (
+                    <input
+                      className="title-input"
+                      maxLength={200}
+                      placeholder="输入卡片标题"
+                      ref={titleField}
+                      value={draft.title}
+                      onChange={(e) => edit({ ...draft, title: e.target.value })}
+                    />
                   )}
                   {practice && (
-                    <div className="review-grades">
-                      <button
-                        className="uncertain"
-                        aria-label="不确定"
-                        title="移到本轮末尾 (1)"
-                        onClick={() => rate(false)}
-                      >
-                        <RotateCcw />
-                        不确定<small>稍后再练</small>
-                      </button>
-                      <button
-                        className="remember"
-                        aria-label="记住"
-                        title="通过并安排下一次复习 (2)"
-                        onClick={() => rate(true)}
-                      >
-                        <Check />
-                        记住<small>{nextDays ? nextDays + ' 天后' : '已记住'}</small>
-                      </button>
+                    <div className="progress">
+                      {round.pass > 1 && <strong>再练 · 第 {round.pass} 轮</strong>}
+                      <b>{count}</b> / {masks.length} 处已显示
                     </div>
                   )}
-                </CardNavigation>
-              )}
-            </div>
-          )}
-        </div>
-      </main>
-      <Usage open={stats} close={() => showStats(false)} practice={practice} />
-      {transferIds && (
-        <Transfer
-          projects={projects}
-          project={p}
-          ids={transferIds}
-          close={() => transfer(undefined)}
-          save={(next, id, category, first, message) => {
-            switchTo(next, id)
-            filterBy(category ?? 'none')
-            go(first)
-            notice(message)
-          }}
-        />
-      )}
-      {reviewDialog === 'start' && (
-        <ReviewStart
-          immersive={preferFull}
-          prefer={prefer}
-          title={filterName + (query ? ' · 搜索「' + query + '」' : '')}
-          total={filtered.length}
-          due={dueCount}
-          start={(mode) => practiceMode(true, mode)}
-          settings={() => setReviewDialog('plan')}
-          close={() => setReviewDialog(undefined)}
-        />
-      )}
-      {(reviewDialog === 'settings' || reviewDialog === 'plan') && (
-        <ReviewSettings
-          days={days}
-          close={() => setReviewDialog(reviewDialog === 'plan' ? 'start' : undefined)}
-          save={(reviewDays) => update({ ...p, reviewDays })}
-        />
-      )}
-      {reviewDialog === 'progress' && reviewing && (
-        <CardProgress
-          card={reviewing}
-          days={days}
-          close={() => setReviewDialog(undefined)}
-          save={(review) => patch({ ...reviewing, review })}
-        />
-      )}
-      {round && !round.todo.length && (
-        <StudyComplete
-          total={round.original.length}
-          retries={round.retries}
-          close={() => practiceMode(false)}
-          again={() => practiceMode(true, round.mode, round.original)}
-        />
-      )}
-      {image && picture && (
-        <ImagePanel
-          studyOnly={image.studyOnly}
-          onToggleAll={(visible) => {
-            const next = new Set(shown)
-            for (const m of regions)
-              if (visible) next.add(m.id)
-              else next.delete(m.id)
-            reveal(next)
-            highlight(undefined)
-          }}
-          src={picture.src}
-          alt={picture.alt}
-          masks={regions}
-          shown={shown}
-          active={focus}
-          close={() => setImage(undefined)}
-          onToggle={toggle}
-          onAdd={(rect) => {
-            const face = card[image.side]
-            const m = { ...rect, image: picture.key, id: uid() }
-            changeFace(image.side, { ...face, imageMasks: [...(face.imageMasks ?? []), m] })
-            highlight(m.id)
-          }}
-          onRemove={(id) => {
-            const face = card[image.side]
-            changeFace(image.side, { ...face, imageMasks: face.imageMasks?.filter((m) => m.id !== id) })
-            highlight(undefined)
-          }}
-        />
-      )}
-      {cloudOpen && (
-        <SyncDialog
-          {...cloud}
-          close={() => showCloud(false)}
-          backup={() => {
-            showCloud(false)
-            dialog({ kind: 'data' })
-          }}
-        />
-      )}
-      {modal && (
-        <Dialogs
-          key={modal.kind}
-          modal={modal}
-          project={p}
-          projects={projects}
-          filter={filter}
-          openCategory={(id) => {
-            select(null)
-            choose(id)
-            openDrawer(false)
-          }}
-          update={update}
-          switchTo={switchTo}
-          close={() => dialog(null)}
-          assign={assign}
-          remove={remove}
-          notice={notice}
-        />
-      )}
-      {noticeText && (
-        <div role="status" className="toast">
-          {noticeText}
-        </div>
-      )}
-    </div>
+                  <div className="tools">
+                    {draft && (
+                      <>
+                        <button
+                          className={sourceMode ? 'on' : ''}
+                          title={sourceMode ? '切换到富文本' : '切换到 Markdown 源码'}
+                          aria-pressed={sourceMode}
+                          onClick={() => showSource(!sourceMode)}
+                        >
+                          {sourceMode ? <PencilLine /> : <CodeXml />}
+                          {sourceMode ? '富文本' : '源码'}
+                        </button>
+                        <button
+                          className={'preview-button ' + (preview ? 'on' : '')}
+                          title={preview ? '关闭实时预览' : '打开实时预览'}
+                          aria-pressed={preview}
+                          onClick={() => {
+                            if (!preview && split) single(side)
+                            showPreview(!preview)
+                          }}
+                        >
+                          {preview ? <PanelRightClose /> : <PanelRightOpen />}实时预览
+                        </button>
+                      </>
+                    )}
+                    {!draft && (
+                      <>
+                        <button
+                          title={toggleLabel}
+                          aria-label={toggleLabel}
+                          onClick={toggleAll}
+                          disabled={!allIds.length}
+                        >
+                          {hasHidden || !allIds.length ? <Eye /> : <EyeOff />}
+                          <span>{toggleLabel}</span>
+                        </button>
+                        <kbd className="toggle-key" title={hint('tab') + ' 切换整张卡片的遮盖状态'}>
+                          {hint('tab')}
+                        </kbd>
+                        <i />
+                      </>
+                    )}
+                    <button
+                      className={split ? 'layout-toggle on' : 'layout-toggle'}
+                      aria-label={split ? '收起背面' : '双面并排'}
+                      title={
+                        split ? '收起背面 (' + hint('b') + ')' : '展开背面，左右并排 (' + hint('b') + ')'
+                      }
+                      onClick={layout}
+                    >
+                      {split ? <RectangleVertical /> : <Columns2 />}
+                      <span>{split ? '收起背面' : '双面并排'}</span>
+                    </button>
+                    {!practice && !draft && (
+                      <div className="more-wrap">
+                        <button className="icon" title="更多操作" onClick={() => more(!menu)}>
+                          <Ellipsis />
+                        </button>
+                        {menu && (
+                          <div className="popover">
+                            <button
+                              onClick={() => {
+                                more(false)
+                                setReviewDialog('settings')
+                              }}
+                            >
+                              <Settings2 />
+                              复习设置
+                            </button>
+                            <button onClick={() => openModal({ kind: 'assign', ids: [card.id] })}>
+                              <FolderInput />
+                              设置分类
+                            </button>
+                            <button
+                              disabled={!undo.length}
+                              onClick={() => {
+                                undoMask()
+                                more(false)
+                              }}
+                            >
+                              <Undo2 />
+                              撤销遮盖操作
+                            </button>
+                            <button onClick={duplicate}>
+                              <Copy />
+                              复制卡片
+                            </button>
+                            <hr />
+                            <button
+                              className="danger"
+                              onClick={() => openModal({ kind: 'deleteCard', ids: [card.id] })}
+                            >
+                              <Trash2 />
+                              删除卡片
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <article className="paper">
+                  <div className="pages" ref={sheets} style={{ '--left': ratio + '%' } as CSSProperties}>
+                    {sides.map(faceView)}
+                    {split && divider()}
+                  </div>
+                  {!draft && (
+                    <div className="paper-foot">
+                      {practice ? (
+                        <span className="practice-help">
+                          <kbd>{hint('arrowleft')}</kbd>
+                          <kbd>{hint('arrowright')}</kbd>逐项遮盖或显示<kbd>{hint('arrowup')}</kbd>
+                          <kbd>{hint('arrowdown')}</kbd>切换卡片
+                          <span className="practice-select">
+                            <MousePointer2 />
+                            划选添加遮盖
+                          </span>
+                        </span>
+                      ) : (
+                        <span>
+                          <MousePointer2 />
+                          选中文字或公式即可添加遮盖
+                        </span>
+                      )}
+                      <div className="meter" title={'已显示 ' + count + ' / ' + masks.length + ' 处'}>
+                        {masks.length > 0 && masks.length <= 12 && (
+                          <div className="dots">
+                            {masks.map((id) => (
+                              <i key={id} className={shown.has(id) ? 'done' : ''} />
+                            ))}
+                          </div>
+                        )}
+                        {count} / {masks.length} 已显示
+                      </div>
+                    </div>
+                  )}
+                </article>
+                {!draft && (
+                  <CardNavigation practice={practice}>
+                    {practice && (
+                      <button className="secondary step" disabled={!count} onClick={() => step(-1)}>
+                        <ChevronLeft />
+                        遮盖上一处
+                      </button>
+                    )}
+                    <button className="page-button" title="上一张" disabled={!index} onClick={() => move(-1)}>
+                      {practice ? <ArrowUp /> : <ChevronLeft />}
+                    </button>
+                    <span className={list.length > 99 ? 'long-count' : undefined}>
+                      <b>{index + 1}</b>
+                      <i>/</i>
+                      {list.length}
+                    </span>
+                    <button
+                      className="page-button"
+                      title="下一张"
+                      disabled={index === list.length - 1}
+                      onClick={() => move(1)}
+                    >
+                      {practice ? <ArrowDown /> : <ChevronRight />}
+                    </button>
+                    {practice && (
+                      <button
+                        className="primary step"
+                        disabled={count === masks.length}
+                        onClick={() => step(1)}
+                      >
+                        显示下一处
+                        <ChevronRight />
+                      </button>
+                    )}
+                    {practice && (
+                      <div className="review-grades">
+                        <button
+                          className="uncertain"
+                          aria-label="不确定"
+                          title={'归零并移到本轮末尾 (' + hint('1') + ')'}
+                          onClick={() => rate(false)}
+                        >
+                          <RotateCcw />
+                          不确定<small>稍后再练</small>
+                        </button>
+                        <button
+                          className="remember"
+                          aria-label="记住"
+                          title={'通过并安排下一次复习 (' + hint('2') + ')'}
+                          onClick={() => rate(true)}
+                        >
+                          <Check />
+                          记住<small>{nextDays ? nextDays + ' 天后' : '已记住'}</small>
+                        </button>
+                      </div>
+                    )}
+                  </CardNavigation>
+                )}
+              </div>
+            )}
+          </div>
+        </main>
+        <Usage open={stats} close={() => showStats(false)} practice={practice} />
+        {transferIds && (
+          <Transfer
+            projects={projects}
+            project={p}
+            ids={transferIds}
+            close={() => transfer(undefined)}
+            save={(next, id, category, first, message) => {
+              switchTo(next, id)
+              filterBy(category ?? 'none')
+              go(first)
+              notice(message)
+            }}
+          />
+        )}
+        {reviewDialog === 'start' && (
+          <ReviewStart
+            immersive={preferFull}
+            prefer={prefer}
+            title={
+              path(p, filter)
+                .map((c) => c.name)
+                .join(' / ') || filterName
+            }
+            project={p.name}
+            query={query}
+            selected={selected?.length || 0}
+            choose={() => {
+              setReviewDialog(undefined)
+              view(true)
+              select(selected ?? [])
+            }}
+
+            total={filtered.length}
+            due={dueCount}
+            start={(mode) => (mode === 'selected' ? studySelected() : practiceMode(true, mode))}
+            settings={() => setReviewDialog('plan')}
+            close={() => setReviewDialog(undefined)}
+          />
+        )}
+        {(reviewDialog === 'settings' || reviewDialog === 'plan') && (
+          <ReviewSettings
+            days={days}
+            close={() => setReviewDialog(reviewDialog === 'plan' ? 'start' : undefined)}
+            save={(reviewDays) => update({ ...p, reviewDays })}
+          />
+        )}
+        {reviewDialog === 'progress' && reviewing && (
+          <CardProgress
+            card={reviewing}
+            days={days}
+            close={() => setReviewDialog(undefined)}
+            save={(review) => patch({ ...reviewing, review })}
+          />
+        )}
+        {round && !round.todo.length && (
+          <StudyComplete
+            total={round.original.length}
+            retries={round.retries}
+            close={() => practiceMode(false)}
+            again={() => practiceMode(true, round.mode, round.original)}
+          />
+        )}
+        {image && picture && (
+          <ImagePanel
+            studyOnly={image.studyOnly}
+            onToggleAll={(visible) => {
+              const next = new Set(shown)
+              for (const m of regions)
+                if (visible) next.add(m.id)
+                else next.delete(m.id)
+              reveal(next)
+              highlight(undefined)
+            }}
+            src={picture.src}
+            alt={picture.alt}
+            masks={regions}
+            shown={shown}
+            active={focus}
+            close={() => setImage(undefined)}
+            onToggle={toggle}
+            onAdd={(rect) => {
+              const face = card[image.side]
+              const m = { ...rect, image: picture.key, id: uid() }
+              changeFace(image.side, { ...face, imageMasks: [...(face.imageMasks ?? []), m] })
+              highlight(m.id)
+            }}
+            onRemove={(id) => {
+              const face = card[image.side]
+              changeFace(image.side, { ...face, imageMasks: face.imageMasks?.filter((m) => m.id !== id) })
+              highlight(undefined)
+            }}
+          />
+        )}
+        {cloudOpen && (
+          <SyncDialog
+            {...cloud}
+            close={() => showCloud(false)}
+            backup={() => {
+              showCloud(false)
+              dialog({ kind: 'data' })
+            }}
+          />
+        )}
+        {modal && (
+          <Dialogs
+            key={modal.kind}
+            modal={modal}
+            keepProject={setProjects}
+            project={p}
+            projects={projects}
+            filter={filter}
+            openCategory={(id) => {
+              select(null)
+              choose(id)
+              openDrawer(false)
+            }}
+            update={update}
+            switchTo={switchTo}
+            close={() => dialog(null)}
+            assign={assign}
+            remove={remove}
+            notice={notice}
+          />
+        )}
+        {noticeText && (
+          <div role="status" className="toast">
+            {noticeText}
+          </div>
+        )}
+      </div>
+    </Controls.Provider>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)

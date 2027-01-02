@@ -91,14 +91,20 @@ export function useStudySwipe(
       e.preventDefault()
       drag.dx = dx
       node.classList.add('swiping')
+      const deadZone = Math.min(56, node.clientWidth * 0.13)
+      if (Math.abs(dx) < deadZone) {
+        delete node.dataset.grade
+        node.style.removeProperty('--swipe')
+        return
+      }
       node.dataset.grade = dx < 0 ? 'yes' : 'no'
-      node.style.setProperty('--swipe', dx * 0.72 + 'px')
+      node.style.setProperty('--swipe', (dx - Math.sign(dx) * deadZone) * 0.82 + 'px')
     }
     function end() {
       if (!drag) return
       const { dx } = drag
       drag = undefined
-      if (Math.abs(dx) < Math.min(108, node.clientWidth * 0.19)) return clear()
+      if (Math.abs(dx) < Math.min(136, node.clientWidth * 0.27)) return clear()
       const ok = dx < 0
       suppressUntil = performance.now() + 410
       busy = true

@@ -440,8 +440,7 @@
 .modal header,
 .modal footer,
 .swatches,
-.backup-actions,
-.shortcuts > div {
+.backup-actions {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -503,19 +502,4 @@
 }
 .modal .error {
   color: #c34341;
-}
-.modal .shortcuts {
-  margin: 16px 0 0;
-}
-.shortcuts > div {
-  border-top: 1px solid #edf1ef;
-  padding: 9px 0;
-}
-.shortcuts dd {
-  margin-left: 0;
-}
-.shortcuts dt {
-  display: flex;
-  gap: 5px;
-  width: 25%;
 }

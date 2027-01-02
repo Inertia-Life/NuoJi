@@ -58,6 +58,8 @@ try {
   const embedded = await rich.locator('.rich-picture img').getAttribute('src')
   await rich.locator('.rich-picture img').click()
   await panel.waitFor()
+  const left = await page.locator('.paper').boundingBox()
+  assert.ok(left.x + left.width <= (await panel.boundingBox()).x)
   await draw(0.07, 0.18, 0.32, 0.26)
   assert.equal(await panel.locator('.image-patch').count(), 1)
   await by('放大').click()

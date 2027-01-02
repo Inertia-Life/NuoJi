@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ChartNoAxesColumn, RefreshCw, X } from 'lucide-react'
 import './usage.css'
 
-const live = location.origin === 'https://inertia-life.github.io' && location.pathname === '/NuoJi/'
+const live =
+  location.origin === 'https://inertia-life.github.io' &&
+  ['/NuoJi/', '/NuoJi/index.html'].includes(location.pathname)
 const viewer = new URLSearchParams(location.search).getAll('stats').includes('1')
 const preference = 'nuoji.usage.consent'
 const counters = [
@@ -98,26 +100,60 @@ export function Usage({ open, close, practice }: Props) {
       setStatus('unavailable')
     }
   }
-  if (open) return <Statistics status={status} choose={choose} close={close} />
-  if (status !== 'ask' || practice || viewer) return null
+  if (open)
+    return (
+      <Statistics
+        status={status}
+        choose={choose}
+        close={() => {
+          if (viewer) location.replace(location.pathname)
+          else close()
+        }}
+      />
+    )
+  if (status === 'ask' || status === 'no') return <ConsentGate accept={() => choose('yes')} />
+  return null
+}
+function ConsentGate({ accept }: { accept: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
   return (
-    <section className="usage-consent" aria-label="参与网站统计">
-      <button className="icon" onClick={() => choose('no')} aria-label="关闭并拒绝统计">
-        <X />
-      </button>
-      <strong>愿意帮忙统计糯记的使用情况吗？</strong>
+    <dialog
+      className="modal usage-consent"
+      ref={ref}
+      aria-labelledby="consent-title"
+      onCancel={(e) => e.preventDefault()}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <header>
+        <h2 id="consent-title">
+          <ChartNoAxesColumn /> 网站使用统计
+        </h2>
+      </header>
+      <strong>使用糯记网页版前，请先同意访问统计。</strong>
+      <p>每次打开或刷新网页计一次访问。本机保存去重标记，分别统计访问过和开始过背诵的浏览器数量。</p>
       <p>
-        统计访问次数及访问、背诵的浏览器数量。第三方 CountAPI 可见你的 IP 地址，不会收到卡片内容或设备编号。
+        第三方 CountAPI 会看到请求的 IP 地址。糯记只发送计数请求，不发送卡片、设备编号或 GitHub
+        令牌。可在「网站统计」撤回同意，撤回后需重新同意才能继续使用网页版。
       </p>
+      <p>如不愿参与，可使用独立离线版。离线版使用独立存储。</p>
       <div>
-        <button className="ghost" onClick={() => choose('no')}>
-          不参与
-        </button>
-        <button className="secondary" onClick={() => choose('yes')}>
-          同意统计
+        <a
+          href="https://github.com/Inertia-Life/NuoJi/releases/latest"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          获取离线版
+        </a>
+        <button className="primary" onClick={accept}>
+          同意并继续
         </button>
       </div>
-    </section>
+    </dialog>
   )
 }
 
@@ -205,7 +241,10 @@ function Statistics({
                 type="checkbox"
                 role="switch"
                 checked={status === 'yes'}
-                onChange={(e) => choose(e.target.checked ? 'yes' : 'no')}
+                onChange={(e) => {
+                  choose(e.target.checked ? 'yes' : 'no')
+                  if (!viewer && !e.target.checked) close()
+                }}
               />
             </label>
           ) : (

@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
+import { Controls } from './Controls'
+import { useContext, useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Highlighter, Eraser, Bold, Sigma, Table2, Heading2, List } from 'lucide-react'
 import { renderMarkdown } from './markdown'
@@ -7,6 +8,8 @@ import { ImageInput, prepareImage, imageMarkdown } from './imageInput'
 import './cardImages.css'
 import {
   addMask,
+  clearSpan,
+  coverage,
   changeSource,
   faceImages,
   formulaSpan,
@@ -32,6 +35,7 @@ type ReadProps = {
 type Tool = { x: number; y: number; pos?: Span; remove?: string; equation?: boolean }
 
 export function Content({ face, change, toggle, shown, active, onImage, practice }: ReadProps) {
+  const { quiet } = useContext(Controls)
   const root = useRef<HTMLDivElement>(null)
   const tap = useRef<{ timer: number; image: HTMLElement; x: number; y: number } | null>(null)
   function cancelTap() {
@@ -101,6 +105,10 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
   }, [active])
   useEffect(() => {
     const element = root.current!
+    const paint = typeof Highlight !== 'undefined' && CSS.highlights ? new Highlight() : null
+    const clearPaint = () => {
+      if (paint && CSS.highlights.get('nuoji-selection') === paint) CSS.highlights.delete('nuoji-selection')
+    }
     const check = () => {
       const selection = window.getSelection()
       if (!selection || selection.isCollapsed || !selection.rangeCount) return
@@ -108,6 +116,12 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
       const pos = selectedSpan(element, range)
       if (!pos) return
       const r = range.getBoundingClientRect()
+      if (quiet && paint && !dragging) {
+        paint.clear()
+        paint.add(range.cloneRange())
+        CSS.highlights.set('nuoji-selection', paint)
+        selection.removeAllRanges()
+      }
       const covered = face.masks.find((m) => m.start <= pos.start && m.end >= pos.end)
       show({
         x: r.x + r.width / 2,
@@ -116,11 +130,23 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
         remove: covered?.id,
       })
     }
+    let dragging = false
+    const finish = () => {
+      dragging = false
+      check()
+    }
     const close = (e: Event) => {
-      if (!(e.target instanceof Element && e.target.closest('.selection-tool'))) show(null)
+      if (e.type === 'pointerdown') dragging = true
+      if (!(e.target instanceof Element && e.target.closest('.selection-tool'))) {
+        show(null)
+        clearPaint()
+      }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') show(null)
+      if (e.key === 'Escape') {
+        show(null)
+        clearPaint()
+      }
       if (e.key === 'Shift') check()
     }
     let timer = 0
@@ -129,19 +155,22 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
       timer = window.setTimeout(check, 120)
     }
     document.addEventListener('pointerdown', close)
-    document.addEventListener('pointerup', check)
+    document.addEventListener('pointerup', finish)
+    document.addEventListener('pointercancel', finish)
     document.addEventListener('selectionchange', delayed)
     document.addEventListener('keyup', onKey)
     document.addEventListener('scroll', close, true)
     return () => {
       clearTimeout(timer)
       document.removeEventListener('pointerdown', close)
-      document.removeEventListener('pointerup', check)
+      clearPaint()
+      document.removeEventListener('pointerup', finish)
+      document.removeEventListener('pointercancel', finish)
       document.removeEventListener('selectionchange', delayed)
       document.removeEventListener('keyup', onKey)
       document.removeEventListener('scroll', close, true)
     }
-  }, [face])
+  }, [face, quiet])
   const remove = (id: string) =>
     change({
       ...face,
@@ -158,6 +187,7 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
     <>
       <div
         className="prose"
+        translate={quiet ? 'no' : undefined}
         ref={root}
         onClick={(e) => {
           const target = e.target as Element
@@ -165,7 +195,11 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
           if (mask) e.preventDefault()
           const image = target.closest<HTMLElement>('.card-image')
           if (image) e.preventDefault()
-          if (!image && !window.getSelection()?.isCollapsed) return
+          if (
+            !image &&
+            (!window.getSelection()?.isCollapsed || (quiet && CSS.highlights?.has('nuoji-selection')))
+          )
+            return
           if (mask) {
             cancelTap()
             if (e.shiftKey) remove(mask)
@@ -299,6 +333,10 @@ export function Editor({
   label: string
   onImage: (index: number) => void
 }) {
+  const [span, setSpan] = useState<Span>()
+  const { quiet } = useContext(Controls)
+  const state = span ? coverage(face.masks, span) : undefined
+  useLayoutEffect(() => setSpan(undefined), [sourceMode])
   const area = useRef<HTMLTextAreaElement>(null)
   const base = useRef(face)
   const viewport = useRef<HTMLDivElement>(null)
@@ -339,10 +377,22 @@ export function Editor({
   }
   function sourceCaret() {
     const el = area.current
-    if (!el || !preview) return
+    if (!el) return
+    setSpan(
+      el.selectionStart !== el.selectionEnd
+        ? sourceSpan(el.value, el.selectionStart, el.selectionEnd)
+        : undefined,
+    )
+    if (!preview) return
     const pos = el.selectionEnd
     caret(plain(el.value.slice(0, pos)), plain(el.value.slice(pos)))
   }
+  useEffect(() => {
+    const el = area.current
+    if (!el) return
+    el.addEventListener('select', sourceCaret)
+    return () => el.removeEventListener('select', sourceCaret)
+  }, [sourceMode, preview])
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   useLayoutEffect(() => {
     if (preview && anchor.current.some(Boolean)) drawCaret()
@@ -381,40 +431,19 @@ export function Editor({
       el.setSelectionRange(a + prefix.length, a + prefix.length + inner.length)
     })
   }
-  function cover() {
-    const el = area.current!
-    const { selectionStart: a, selectionEnd: b, value } = el
-    if (!value.slice(a, b).trim()) {
-      notice('请先选中要遮盖的文字或公式')
-      el.focus()
-      return
+  function cover(clear = state === '已遮盖') {
+    if (!span) return notice('请先选中文字或公式，复杂语法可在预览中划选')
+    const next = {
+      ...face,
+      masks: clear ? clearSpan(face.masks, span, plain(face.source)) : addMask(face.masks, span),
     }
-    const span = sourceSpan(value, a, b)
-    if (!span) {
-      notice('这个选区包含特殊语法，请在阅读视图中划选')
-      return
-    }
-    coverSpan(span)
-  }
-  function coverText(text: string, offset: number) {
-    const value = plain(face.source)
-    const start = nearest(value, text, offset)
-    if (!text.trim() || start < 0) {
-      notice('请先选中文字，复杂公式可在实时预览中划选')
-      return
-    }
-    coverSpan({ start, end: start + text.length })
-  }
-  function coverSpan(span: Span) {
-    const same = face.masks.find((m) => m.start === span.start && m.end === span.end)
-    const next = { ...face, masks: same ? face.masks.filter((m) => m !== same) : addMask(face.masks, span) }
     change(next)
     base.current = next
-    notice(same ? '已移除遮盖' : '已添加遮盖')
+    notice(clear ? '已清除选区遮盖' : '已添加遮盖')
   }
   return (
     <div className={preview ? 'editor-layout with-live' : 'editor-layout'}>
-      <div className="editor">
+      <div className="editor" translate={quiet ? 'no' : undefined}>
         {sourceMode ? (
           <>
             <div className="editor-caption">Markdown 源码</div>
@@ -438,7 +467,7 @@ export function Editor({
               >
                 <Table2 />
               </button>
-              <button onClick={cover} title="选中内容后添加或移除遮盖">
+              <button onClick={() => cover()} title="选中内容后添加或移除遮盖">
                 <Highlighter />
                 遮盖
               </button>
@@ -465,6 +494,7 @@ export function Editor({
                 replace(e.target.value)
                 sourceCaret()
               }}
+              onFocus={sourceCaret}
               onSelect={sourceCaret}
             />
           </>
@@ -477,11 +507,25 @@ export function Editor({
             onChange={replace}
             label={label}
             onCaret={caret}
-            onCover={coverText}
+            onRange={setSpan}
+            onCover={() => cover()}
           />
         )}
-        <div className="editor-end">
-          <span>{sourceMode ? 'Markdown' : '富文本编辑'}</span>
+        <div className="editor-end" onMouseDown={(e) => e.preventDefault()}>
+          {state ? (
+            <div className="selection-status">
+              <b aria-live="polite">{state}</b>
+              {state !== '已遮盖' && <button onClick={() => cover(false)}>添加遮盖</button>}
+              {state !== '未遮盖' && (
+                <button onClick={() => cover(true)}>
+                  <Eraser />
+                  清除遮盖
+                </button>
+              )}
+            </div>
+          ) : (
+            <span>{sourceMode ? 'Markdown' : '富文本编辑'}</span>
+          )}
           <span>{maskCount(face)} 处遮盖</span>
         </div>
       </div>

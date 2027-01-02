@@ -1,3 +1,4 @@
+import { Play } from 'lucide-react'
 import { memo, type ReactNode } from 'react'
 import { Check, Copy, EyeOff, Folder, FolderInput, PencilLine, Star, Trash2, X } from 'lucide-react'
 import { indexText, maskCount, type FaceData } from './document'
@@ -16,6 +17,7 @@ type Props = {
   pick: (id: string, shift: boolean, ctrl: boolean) => void
   select: (ids: string[] | null) => void
   assign: (ids: string[]) => void
+  studySelected: () => void
   transfer: (ids: string[]) => void
   remove: (ids: string[]) => void
   edit: (card: Card) => void
@@ -74,6 +76,7 @@ export function Grid({
   pick,
   select,
   assign,
+  studySelected,
   transfer,
   remove,
   edit,
@@ -173,6 +176,10 @@ export function Grid({
       {selected && (
         <div className="grid-selection" role="group" aria-label="批量操作">
           <span aria-live="polite">已选 {selected.length} 张</span>
+          <button className="start-selected" disabled={!selected.length} onClick={studySelected}>
+            <Play />
+            背诵所选
+          </button>
           <button className="ghost" disabled={!list.length} onClick={toggleAll}>
             {all ? '取消全选' : '全选'}
           </button>

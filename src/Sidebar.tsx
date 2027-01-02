@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { Play } from 'lucide-react'
+import { Controls } from './Controls'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Search,
@@ -56,6 +58,7 @@ type Props = {
   select: (ids: string[] | null) => void
   reorder: (next: Project) => void
   assign: (ids: string[], category: string | null) => void
+  studySelected: () => void
   transfer: (ids: string[]) => void
   notice: (message: string) => void
   pick: (id: string, shift: boolean, ctrl: boolean) => void
@@ -82,6 +85,7 @@ export function Sidebar({
   select,
   reorder,
   assign,
+  studySelected,
   transfer,
   notice,
   pick,
@@ -91,6 +95,7 @@ export function Sidebar({
 }: Props) {
   const [menu, open] = useState('')
   const [unfolded, expand] = useState<string[]>([])
+  const { action, hint } = useContext(Controls)
   const [searching, search] = useState(false)
   const [treeVisible, showTree] = useState(true)
   const previousCats = useRef(p.categories)
@@ -116,9 +121,10 @@ export function Sidebar({
         }
       }
       if (
-        e.key === '/' &&
+        action(e) === '/' &&
+        !e.isComposing &&
         !(e.target as HTMLElement).closest('input,textarea,select') &&
-        !document.querySelector('dialog[open],.editing')
+        !document.querySelector('dialog[open],.editing,.image-panel')
       ) {
         e.preventDefault()
         box.current?.focus()
@@ -231,7 +237,7 @@ export function Sidebar({
       <div className="side-upper">
         <button className="primary add-card" onClick={create}>
           <Plus />
-          新建卡片<kbd>N</kbd>
+          新建卡片<kbd>{hint('n')}</kbd>
         </button>
         <div className="section-head">
           项目
@@ -252,17 +258,29 @@ export function Sidebar({
           {menu === 'project' && (
             <div className="popover projects">
               {projects.map((project) => (
-                <button
-                  key={project.id}
-                  onClick={() => {
-                    open('')
-                    switchTo(projects, project.id)
-                  }}
-                >
-                  <Layers3 />
-                  <span className="truncate">{project.name}</span>
-                  {p.id === project.id && <Check />}
-                </button>
+                <div className="project-option" key={project.id}>
+                  <button
+                    onClick={() => {
+                      open('')
+                      switchTo(projects, project.id)
+                    }}
+                  >
+                    <Layers3 />
+                    <span className="truncate">{project.name}</span>
+                    {projects.some((other) => other.id !== project.id && other.name === project.name) && (
+                      <small>{project.cards.length} 张</small>
+                    )}
+                    {p.id === project.id && <Check />}
+                  </button>
+                  <button
+                    className="danger"
+                    title={'删除项目「' + project.name + '」'}
+                    aria-label={'删除项目「' + project.name + '」'}
+                    onClick={() => item({ kind: 'deleteProject', projectId: project.id })}
+                  >
+                    <Trash2 />
+                  </button>
+                </div>
               ))}
               <hr />
               <button onClick={() => item({ kind: 'newProject' })}>
@@ -325,7 +343,7 @@ export function Sidebar({
         卡片列表<span className="list-count">{list.length}</span>
         <button
           className={'mini ' + (searching || query ? 'on' : '')}
-          title="搜索卡片 (/)"
+          title={'搜索卡片 (' + hint('/') + ')'}
           onClick={() => {
             search(!searching)
             if (searching) setQuery('')
@@ -365,6 +383,10 @@ export function Sidebar({
       )}
       {selected && (
         <div className="batch">
+          <button className="start-selected" disabled={!selected.length} onClick={studySelected}>
+            <Play />
+            背诵所选
+          </button>
           <button
             onClick={() =>
               select(

@@ -9,7 +9,11 @@ export function isDue(review: Review | undefined, now: number) {
 }
 
 export function reviewColor({ review }: Card, now: number) {
-  return !review ? 'fresh' : isDue(review, now) ? 'overdue' : 'scheduled'
+  return !review || (!review.mastered && !review.stage)
+    ? 'fresh'
+    : isDue(review, now)
+      ? 'overdue'
+      : 'scheduled'
 }
 export function reviewTitle({ review }: Card) {
   return review?.dueAt
@@ -17,7 +21,7 @@ export function reviewTitle({ review }: Card) {
     : '记忆状态'
 }
 export function reviewText({ review }: Card, now: number) {
-  if (!review) return '未复习'
+  if (!review || (!review.mastered && !review.stage)) return '未复习'
   if (review.mastered) return '已记住'
   return '第' + review.stage + '次' + (isDue(review, now) ? ' · 到期' : '')
 }
@@ -37,7 +41,7 @@ export function remember(previous: Review | undefined, days: number[], now: numb
 }
 
 export type Round = {
-  mode: 'all' | 'due'
+  mode: 'all' | 'due' | 'selected'
   original: string[]
   todo: string[]
   later: string[]

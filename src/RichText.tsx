@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
+import type { Span } from './rebase'
 import type { Mask, ImageMask } from './document'
 import { createPortal } from 'react-dom'
 import { type Editor, EditorContent, InputRule, Node as TiptapNode, useEditor } from '@tiptap/react'
@@ -41,7 +42,8 @@ type Props = {
   source: string
   onChange: (md: string) => void
   label: string
-  onCover: (text: string, offset: number) => void
+  onCover: () => void
+  onRange: (span: Span | undefined) => void
   onCaret?: (before: string, after: string) => void
   onImage?: (index: number) => void
   imageMasks?: ImageMask[]
@@ -290,6 +292,24 @@ function FormulaDialog({ editor, initial, close }: { editor: Editor; initial: Fo
   )
 }
 
+// Map ProseMirror positions to the reader's offsets in document order.
+// Table cells and atomic formula nodes need the same mapping as decorations.
+function walkText(
+  doc: RichNode,
+  source: string,
+  visit: (node: RichNode, pos: number, start: number, end: number) => void,
+) {
+  const value = plain(source)
+  let cursor = 0
+  doc.descendants((node, pos) => {
+    const text = node.text ?? leafText(node)
+    if (!text) return
+    const start = value.indexOf(text, cursor)
+    if (start < 0) return
+    cursor = start + text.length
+    visit(node, pos, start, cursor)
+  })
+}
 // Decorations are view-only. No styling is serialized into Markdown or undo history.
 function decorate(
   doc: RichNode,
@@ -298,15 +318,8 @@ function decorate(
   partial: { pos: number; from: number; to: number }[],
 ) {
   if (!masks.length) return DecorationSet.empty
-  const value = plain(source)
-  let cursor = 0
   const marks: Decoration[] = []
-  doc.descendants((node, pos) => {
-    const text = node.text ?? leafText(node)
-    if (!text) return
-    const start = value.indexOf(text, cursor)
-    if (start < 0) return
-    cursor = start + text.length
+  walkText(doc, source, (node, pos, start, cursor) => {
     for (const mask of masks) {
       if (mask.start >= cursor) break
       if (mask.end <= start) continue
@@ -315,7 +328,7 @@ function decorate(
         marks.push(
           Decoration.inline(
             pos + Math.max(0, mask.start - start),
-            pos + Math.min(text.length, mask.end - start),
+            pos + Math.min(cursor - start, mask.end - start),
             attrs,
           ),
         )
@@ -329,7 +342,17 @@ function decorate(
   return DecorationSet.create(doc, marks)
 }
 
-export function RichText({ source, masks, onChange, label, onCover, onCaret, onImage, imageMasks }: Props) {
+export function RichText({
+  source,
+  masks,
+  onChange,
+  label,
+  onCover,
+  onRange,
+  onCaret,
+  onImage,
+  imageMasks,
+}: Props) {
   const [formula, setFormula] = useState<Formula>()
   const [imageError, setImageError] = useState('')
   const openImage = useRef(onImage)
@@ -454,6 +477,21 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret, onI
   )
 
   useLayoutEffect(() => {
+    const {
+      doc,
+      selection: { from, to },
+    } = editor.state
+    if (from === to) return onRange(undefined)
+    let first: number | undefined
+    let last = 0
+    walkText(doc, source, (node, pos, start, end) => {
+      if (pos >= to || pos + node.nodeSize <= from) return
+      first ??= node.isText ? start + Math.max(0, from - pos) : start
+      last = node.isText ? Math.min(end, start + to - pos) : end
+    })
+    onRange(first === undefined ? undefined : { start: first, end: last })
+  }, [editor.state.doc, editor.state.selection, source, onRange])
+  useLayoutEffect(() => {
     if (editor.isDestroyed) return
     const doc = editor.state.doc
     const partial: { pos: number; from: number; to: number }[] = []
@@ -518,13 +556,6 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret, onI
   }
   const active = (name: string) => editor.isActive(name)
   const table = active('table')
-  function cover() {
-    const {
-      doc,
-      selection: { from, to },
-    } = editor.state
-    onCover(doc.textBetween(from, to, '\n', leafText), doc.textBetween(0, from, '\n', leafText).length)
-  }
   function insertFormula() {
     const {
       doc,
@@ -595,7 +626,7 @@ export function RichText({ source, masks, onChange, label, onCover, onCaret, onI
           )}
           <ImageInput insert={insertPicture} disabled={active('codeBlock') || active('code')} />
         </div>
-        <button className="rich-cover" title="选中内容后添加或移除遮盖" onClick={cover}>
+        <button className="rich-cover" title="选中内容后添加或移除遮盖" onClick={onCover}>
           <Highlighter />
           遮盖
         </button>

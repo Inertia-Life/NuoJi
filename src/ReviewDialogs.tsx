@@ -178,7 +178,7 @@ export function CardProgress({
   close,
 }: BaseProps & { card: Card; save: (review: Review | undefined) => void }) {
   const { review } = card
-  const [state, setState] = useState<State>(review?.mastered ? '已记住' : review ? '复习中' : '未复习')
+  const [state, setState] = useState<State>(review?.mastered ? '已记住' : review?.stage ? '复习中' : '未复习')
   const [stage, setStage] = useState(Math.min(days.length, review?.stage || 1))
   const due = review?.dueAt
   const overdue = due != null && due <= Date.now()
@@ -219,19 +219,27 @@ export function CardProgress({
       </div>
       {state === '复习中' ? (
         <>
-          <label className="field">
-            <span>复习阶段</span>
-            <select aria-label="复习阶段" value={stage} onChange={(e) => setStage(Number(e.target.value))}>
+          <fieldset className="stage-picker">
+            <legend>复习阶段</legend>
+            <div>
               {days.map((d, i) => (
-                <option key={i} value={i + 1}>
-                  第 {i + 1} 次复习 · {d} 天后再复习
-                </option>
+                <label key={i}>
+                  <input
+                    type="radio"
+                    name="review-stage"
+                    aria-label={'第 ' + (i + 1) + ' 次复习，' + d + ' 天后'}
+                    checked={stage === i + 1}
+                    onChange={() => setStage(i + 1)}
+                  />
+                  <b>第 {i + 1} 次</b>
+                  <small>{d} 天后</small>
+                  {stage === i + 1 && <Check />}
+                </label>
               ))}
-            </select>
-          </label>
+            </div>
+          </fieldset>
           <p className="review-hint">
-            保存后从设备当前时间重新计时，预计 {localTime(advanceReview(stage, days, Date.now()).dueAt!)}{' '}
-            到期。
+            按当前时间计算，预计 {localTime(advanceReview(stage, days, Date.now()).dueAt!)} 到期。
           </p>
         </>
       ) : (

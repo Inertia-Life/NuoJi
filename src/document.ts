@@ -120,6 +120,30 @@ export function addMask(masks: Mask[], pos: Span) {
   )
 }
 
+export function clearSpan(masks: Mask[], pos: Span, value: string) {
+  return masks.flatMap((m) => {
+    if (!intersects(m, pos)) return [m]
+    const parts: Mask[] = []
+    for (const [start, end] of [
+      [m.start, pos.start],
+      [pos.end, m.end],
+    ]) {
+      if (start < end && value.slice(start, end).replace(/[\s\u200b]/g, ''))
+        parts.push({ start, end, id: uid() })
+    }
+    return parts
+  })
+}
+export function coverage(masks: Mask[], pos: Span) {
+  let end = pos.start
+  for (const m of masks) {
+    if (!intersects(m, pos)) continue
+    if (m.start > end) return '部分遮盖'
+    end = Math.max(end, m.end)
+    if (end >= pos.end) return '已遮盖'
+  }
+  return end === pos.start ? '未遮盖' : '部分遮盖'
+}
 export function selectedSpan(root: HTMLElement, range: Range): Span | null {
   if (range.collapsed || !root.contains(range.commonAncestorContainer)) return null
   const { parts, text } = indexText(root)

@@ -8,32 +8,22 @@ export type Modal = {
   kind:
     'help' | 'data' | 'newProject' | 'renameProject' | 'deleteProject' | 'deleteCard' | 'assign' | 'category'
   category?: Category
+  projectId?: string
   parent?: string | null
   ids?: string[]
 }
 type Props = BackupProps & {
   modal: Modal
+  keepProject: (items: BackupProps['projects']) => void
   assign: (ids: string[], category: string | null) => void
   remove: () => void
 }
 
-const shortcuts = [
-  ['N', '新建卡片'],
-  ['/', '搜索卡片'],
-  ['F', '翻转正反面'],
-  ['B', '切换并排显示'],
-  ['Tab', '切换整张卡的全部显示与全部遮盖'],
-  ['Ctrl+S', '保存编辑'],
-  ['R', '快速背诵全部或退出背诵'],
-  ['1 2', '背诵时标记不确定、记住'],
-  ['← →', '阅读或背诵时逐个遮盖或揭开'],
-  ['↑ ↓', '阅读或背诵时切换上一张或下一张'],
-  ['Esc', '退出背诵或关闭弹窗'],
-]
-
+import { KeySettings } from './Controls'
 function Help() {
   return (
     <>
+      <KeySettings />
       <p>正反面合为一张卡片。两面都能编辑 Markdown，并排时可拖动中线调整宽度。</p>
       <p>
         阅读和背诵时都能划选文字、表格内容或公式片段来添加遮盖。单击公式可遮盖整式。单击遮盖可切换显示，右键可移除遮盖。
@@ -44,23 +34,11 @@ function Help() {
       </p>
       <p>
         拖动卡片可以排序，拖到分类上即可归类。在列表或宫格中点击「多选」，按住 Shift
-        点击末张即可连续选择。选择「复制或移动」可跨项目整理卡片。
+        点击末张即可连续选择。再次按住 Shift 点击同一张可取消这一组选中。选择「复制或移动」可跨项目整理卡片。
       </p>
       <p>
         把分类拖到另一分类的上、下边缘可排在它前后，拖到中间可成为它的子分类。拖到「全部卡片」可回到顶层。
       </p>
-      <dl className="shortcuts">
-        {shortcuts.map(([keys, label]) => (
-          <div key={keys}>
-            <dt>
-              {keys.split(' ').map((key) => (
-                <kbd key={key}>{key}</kbd>
-              ))}
-            </dt>
-            <dd>{label}</dd>
-          </div>
-        ))}
-      </dl>
     </>
   )
 }
@@ -68,6 +46,7 @@ function Help() {
 export function Dialogs(props: Props) {
   const { modal, project, projects, close, update, switchTo, assign, remove } = props
   const { kind, category, ids = [] } = modal
+  const target = projects.find((p) => p.id === modal.projectId) ?? project
   const ref = useRef<HTMLDialogElement>(null)
   const [name, setName] = useState(kind === 'renameProject' ? project.name : (category?.name ?? ''))
   const [color, setColor] = useState(category?.color ?? colors[project.categories.length % colors.length])
@@ -110,9 +89,10 @@ export function Dialogs(props: Props) {
       const created = newProject(clean)
       switchTo([...projects, created], created.id)
     } else if (kind === 'deleteProject') {
-      const rest = projects.filter((p) => p.id !== project.id)
+      const rest = projects.filter((p) => p.id !== target.id)
       if (!rest.length) rest.push(newProject('我的项目'))
-      switchTo(rest, rest[0].id)
+      if (target.id === project.id) switchTo(rest, rest[0].id)
+      else props.keepProject(rest)
     } else if (kind === 'renameProject') {
       update({ ...project, name: clean })
     } else if (kind === 'deleteCard') {
@@ -171,9 +151,13 @@ export function Dialogs(props: Props) {
         {kind === 'data' && <BackupPanel {...props} />}
         {kind === 'deleteProject' && (
           <p>
-            确认删除「{project.name}」？项目中的全部分类和 {project.cards.length}{' '}
+            确认删除「{target.name}」？项目中的全部分类和 {target.cards.length}{' '}
             张卡片将一并删除，此操作无法撤销。
             {projects.length === 1 && '删除后将留一个空白项目。'}
+            {target.cards.length > 0 &&
+              projects.some((other) => other.id !== target.id && other.name === target.name) && (
+                <>请核对同名项目，首张卡片为「{target.cards[0].title}」。</>
+              )}
           </p>
         )}
         {kind === 'deleteCard' && (

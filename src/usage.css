@@ -1,29 +1,11 @@
-.usage-consent {
-  position: fixed;
-  right: 16px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
-  z-index: 5;
-  width: min(360px, calc(100vw - 32px));
-  padding: 16px;
-  color: #2b443a;
-  background: #fff;
-  border: 1px solid #d6e4dd;
-  border-radius: 16px;
-  box-shadow: 0 6px 30px #173b2e20;
-  font-size: 13px;
+.usage-consent h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
-.app:is(.drawer, .editing) .usage-consent,
-body:has(dialog[open], .image-panel) .usage-consent {
-  display: none;
-}
-.usage-consent > .icon {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-}
-.usage-consent strong {
-  display: block;
-  padding-right: 22px;
+.usage-consent h2 svg,
+.usage-consent a {
+  color: var(--green);
 }
 .usage-consent > div,
 .usage-dialog h2,
@@ -36,7 +18,7 @@ body:has(dialog[open], .image-panel) .usage-consent {
   justify-content: space-between;
 }
 .usage-consent > div {
-  justify-content: flex-end;
+  margin-top: 22px;
 }
 .usage-consent p,
 .modal.usage-dialog p {
@@ -46,7 +28,6 @@ body:has(dialog[open], .image-panel) .usage-consent {
   color: #596b62;
 }
 .usage-dialog h2 svg,
-.usage-consent .secondary,
 .usage-refresh button,
 .usage-dialog a {
   color: var(--green);

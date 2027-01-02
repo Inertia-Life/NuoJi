@@ -251,8 +251,8 @@ button.review-tag:hover {
 }
 @media (min-width: 841px) and (pointer: fine), (min-width: 841px) and (min-height: 541px) {
   .practice .pagination {
-    gap: 12px;
-    flex-wrap: wrap;
+    gap: 10px;
+    flex-wrap: nowrap;
   }
   .practice .pagination .step {
     margin-inline: 0;
@@ -358,24 +358,6 @@ button.review-tag:hover {
   .editor textarea,
   .rich-input {
     font-size: 16px;
-  }
-}
-@media (pointer: coarse) and (min-width: 841px) and (min-height: 541px) {
-  .practice .pagination {
-    position: sticky;
-    bottom: 0;
-    z-index: 4;
-    padding: 10px;
-    margin: 14px auto 0;
-    width: fit-content;
-    background: #f4faf7d4;
-    border-radius: 20px;
-    border: 1px solid #d4e5de;
-    backdrop-filter: blur(9px);
-    -webkit-backdrop-filter: blur(9px);
-  }
-  .practice .workspace {
-    scroll-padding-bottom: 86px;
   }
 }
 @media (pointer: coarse) and (max-height: 540px) and (min-width: 660px) {

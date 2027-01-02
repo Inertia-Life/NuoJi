@@ -39,7 +39,7 @@ try {
   await page.keyboard.press('Tab')
   await click('不确定')
   assert.equal(await title.innerText(), second.title)
-  assert.equal((await project()).cards[0].review, undefined)
+  assert.equal((await project()).cards[0].review.stage, 0)
   await click('记住')
   assert.equal(await reward.count(), 0)
   assert.equal(await title.innerText(), first.title)
@@ -121,6 +121,7 @@ try {
   await click('背诵过期')
   assert.equal(await title.innerText(), second.title)
   await page.keyboard.press('1')
+  assert.equal((await project()).cards[1].review.stage, 0)
   assert.equal(await title.innerText(), second.title)
   assert.equal(await reward.count(), 0)
   await click('记住')
@@ -131,14 +132,15 @@ try {
   await button('背诵模式').waitFor()
   await page.reload()
   await button('背诵模式').waitFor()
-  for (const c of (await project()).cards.slice(0, 2)) {
-    assert.equal(c.review.mastered, true)
-    assert.equal(c.review.dueAt, null)
-  }
+  const [mastered, restarted] = (await project()).cards
+  assert.equal(mastered.review.mastered, true)
+  assert.equal(mastered.review.dueAt, null)
+  assert.equal(restarted.review.stage, 1)
+  assert.equal(restarted.review.mastered, false)
   await click('背诵模式')
   assert.equal(await button('背诵过期').isDisabled(), true)
   assert.deepEqual(errors, [])
-  console.log('✓ Manual and final-stage mastery, single-card retries, replay and persistence')
+  console.log('✓ Manual mastery and stage reset, single-card retries, replay and persistence')
 } finally {
   await browser.close()
 }

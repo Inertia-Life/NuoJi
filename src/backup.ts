@@ -132,9 +132,11 @@ export function parseBackup(raw: string): Project[] {
         check(card.review && typeof card.review.mastered === 'boolean')
         const { stage, reviewedAt, dueAt, mastered } = card.review
         // Existing reviews can outlive a change to a shorter project schedule.
-        check(Number.isInteger(stage) && stage >= (mastered ? 0 : 1) && stage <= 15)
+        check(Number.isInteger(stage) && stage >= 0 && stage <= 15)
         check(timestamp(reviewedAt))
-        check(mastered ? dueAt === null : dueAt !== null && timestamp(dueAt) && dueAt > reviewedAt)
+        check(
+          mastered || stage === 0 ? dueAt === null : dueAt !== null && timestamp(dueAt) && dueAt > reviewedAt,
+        )
       }
       claim(card.id)
       for (const face of [card.front, card.back]) {
