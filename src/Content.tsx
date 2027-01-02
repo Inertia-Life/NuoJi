@@ -32,7 +32,51 @@ type ReadProps = {
   practice?: boolean
   onImage: (index: number, studyOnly?: boolean) => void
 }
-type Tool = { x: number; y: number; pos?: Span; remove?: string; equation?: boolean }
+type Tool = { x: number; y: number; pos?: Span; remove?: string; equation?: boolean; touchTop?: number }
+
+// Native touch selection needs its live Range for both drag handles. Leave space
+// below them, or above the system menu if the selection ends near the bottom.
+function touchToolTop(rect: DOMRect) {
+  const viewport = window.visualViewport
+  const top = (viewport?.offsetTop ?? 0) + 8
+  const bottom = top + (viewport?.height ?? innerHeight) - 16
+  const bar = document.querySelector('.practice .pagination')?.getBoundingClientRect()
+  const candidates = [rect.bottom + 44, rect.top - 118, bottom - 44, top]
+  const fits = (y: number) => y >= top && y + 44 <= bottom && (!bar || y + 48 < bar.top || y > bar.bottom + 4)
+  return (
+    candidates.find((y) => fits(y) && (y >= rect.bottom + 40 || y <= rect.top - 104)) ??
+    candidates.find(fits) ??
+    top
+  )
+}
+
+// A few touch browsers finish a long press as a plain tap. Only supply an
+// initial word when the browser hasn't already created a native selection.
+function selectWordAt(root: HTMLElement, x: number, y: number) {
+  const selection = window.getSelection()
+  if (!selection?.isCollapsed) return
+  const caret = document.caretPositionFromPoint?.(x, y)
+  const range = !caret && document.caretRangeFromPoint?.(x, y)
+  const node = caret?.offsetNode ?? (range && range.startContainer)
+  if (!(node instanceof Text) || !root.contains(node) || !node.length) return
+  const offset = Math.min(node.length - 1, caret?.offset ?? (range ? range.startOffset : 0))
+  const word =
+    typeof Intl.Segmenter === 'function'
+      ? new Intl.Segmenter('zh', { granularity: 'word' }).segment(node.data).containing(offset)
+      : undefined
+  const start = word?.index ?? offset
+  const end = start + (word?.segment.length ?? 1)
+  if (!node.data.slice(start, end).trim()) return
+  const bounds = new Range()
+  bounds.setStart(node, start)
+  bounds.setEnd(node, end)
+  if (
+    Array.from(bounds.getClientRects()).some(
+      (r) => x >= r.left - 4 && x <= r.right + 4 && y >= r.top - 6 && y <= r.bottom + 6,
+    )
+  )
+    selection.setBaseAndExtent(node, start, node, end)
+}
 
 export function Content({ face, change, toggle, shown, active, onImage, practice }: ReadProps) {
   const { quiet } = useContext(Controls)
@@ -105,18 +149,27 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
   }, [active])
   useEffect(() => {
     const element = root.current!
+    // Hybrid laptops can report touch points while the primary input is a mouse.
+    let touch = matchMedia('(pointer: coarse)').matches
+    let dragging = false
+    let timer = 0
+    let fallback = 0
+    let press: { x: number; y: number; time: number; id: number } | undefined
     const paint = typeof Highlight !== 'undefined' && CSS.highlights ? new Highlight() : null
     const clearPaint = () => {
       if (paint && CSS.highlights.get('nuoji-selection') === paint) CSS.highlights.delete('nuoji-selection')
     }
     const check = () => {
       const selection = window.getSelection()
-      if (!selection || selection.isCollapsed || !selection.rangeCount) return
+      if (!selection || selection.isCollapsed || !selection.rangeCount) {
+        if (quiet && touch) show((old) => (old?.touchTop !== undefined ? null : old))
+        return
+      }
       const range = selection.getRangeAt(0)
       const pos = selectedSpan(element, range)
       if (!pos) return
       const r = range.getBoundingClientRect()
-      if (quiet && paint && !dragging) {
+      if (quiet && !touch && paint && !dragging) {
         paint.clear()
         paint.add(range.cloneRange())
         CSS.highlights.set('nuoji-selection', paint)
@@ -126,49 +179,82 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
       show({
         x: r.x + r.width / 2,
         y: Math.max(0, Math.min(window.innerHeight - 10, r.y)),
+        touchTop: quiet && touch ? touchToolTop(r) : undefined,
         pos,
         remove: covered?.id,
       })
     }
-    let dragging = false
-    const finish = () => {
+    const finish = (e: PointerEvent) => {
       dragging = false
+      const held = press
+      press = undefined
+      if (e.target instanceof Element && e.target.closest('.selection-tool')) return
+      if (
+        held &&
+        e.pointerId === held.id &&
+        e.type === 'pointerup' &&
+        e.timeStamp - held.time >= 500 &&
+        Math.hypot(e.clientX - held.x, e.clientY - held.y) < 10 &&
+        window.getSelection()?.isCollapsed
+      )
+        fallback = window.setTimeout(() => selectWordAt(element, held.x, held.y), 60)
       check()
     }
-    const close = (e: Event) => {
-      if (e.type === 'pointerdown') dragging = true
-      if (!(e.target instanceof Element && e.target.closest('.selection-tool'))) {
-        show(null)
-        clearPaint()
-      }
+    const close = () => {
+      clearTimeout(timer)
+      clearTimeout(fallback)
+      press = undefined
+      show(null)
+      clearPaint()
+    }
+    const start = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest('.selection-tool')) return
+      if (e.pointerType) touch = e.pointerType !== 'mouse'
+      dragging = true
+      close()
+      if (
+        quiet &&
+        touch &&
+        e.isPrimary &&
+        e.target instanceof Element &&
+        element.contains(e.target) &&
+        !e.target.closest('a,button,.answer,.card-image,[data-tex]') &&
+        window.getSelection()?.isCollapsed
+      )
+        press = { x: e.clientX, y: e.clientY, time: e.timeStamp, id: e.pointerId }
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        show(null)
-        clearPaint()
-      }
+      if (e.key === 'Escape') close()
       if (e.key === 'Shift') check()
     }
-    let timer = 0
     const delayed = () => {
       clearTimeout(timer)
       timer = window.setTimeout(check, 120)
     }
-    document.addEventListener('pointerdown', close)
+    const reposition = () => {
+      close()
+      if (quiet && touch) delayed()
+    }
+    document.addEventListener('pointerdown', start)
     document.addEventListener('pointerup', finish)
     document.addEventListener('pointercancel', finish)
     document.addEventListener('selectionchange', delayed)
     document.addEventListener('keyup', onKey)
-    document.addEventListener('scroll', close, true)
+    document.addEventListener('scroll', reposition, true)
+    window.visualViewport?.addEventListener('resize', reposition)
+    window.visualViewport?.addEventListener('scroll', reposition)
     return () => {
       clearTimeout(timer)
-      document.removeEventListener('pointerdown', close)
+      clearTimeout(fallback)
+      document.removeEventListener('pointerdown', start)
       clearPaint()
       document.removeEventListener('pointerup', finish)
       document.removeEventListener('pointercancel', finish)
       document.removeEventListener('selectionchange', delayed)
       document.removeEventListener('keyup', onKey)
-      document.removeEventListener('scroll', close, true)
+      document.removeEventListener('scroll', reposition, true)
+      window.visualViewport?.removeEventListener('resize', reposition)
+      window.visualViewport?.removeEventListener('scroll', reposition)
     }
   }, [face, quiet])
   const remove = (id: string) =>
@@ -178,10 +264,18 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
       imageMasks: face.imageMasks?.filter((m) => m.id !== id),
     })
   const apply = () => {
-    document.getSelection()?.removeAllRanges()
+    const selection = document.getSelection()
+    // The final handle move can arrive before the debounced button reposition.
+    const live =
+      tool?.touchTop !== undefined && selection?.rangeCount
+        ? selectedSpan(root.current!, selection.getRangeAt(0))
+        : null
+    const pos = live ?? tool?.pos
+    const id = live ? face.masks.find((m) => m.start <= live.start && m.end >= live.end)?.id : tool?.remove
+    selection?.removeAllRanges()
     show(null)
-    if (tool?.remove) remove(tool.remove)
-    else if (tool?.pos) change({ ...face, masks: addMask(face.masks, tool.pos) })
+    if (id) remove(id)
+    else if (pos) change({ ...face, masks: addMask(face.masks, pos) })
   }
   return (
     <>
@@ -253,7 +347,7 @@ export function Content({ face, change, toggle, shown, active, onImage, practice
             className="selection-tool"
             style={{
               left: Math.max(80, Math.min(innerWidth - 80, tool.x)),
-              top: tool.y < 60 ? tool.y + 36 : tool.y - 49,
+              top: tool.touchTop ?? (tool.y < 60 ? tool.y + 36 : tool.y - 49),
             }}
             onPointerDown={(e) => e.preventDefault()}
             onClick={apply}

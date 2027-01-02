@@ -818,6 +818,9 @@ function App() {
     <Controls.Provider value={controls}>
       <div
         onContextMenu={(e) => {
+          // Some mobile browsers use the long-press menu to start selection.
+          const pointer = (e.nativeEvent as PointerEvent).pointerType
+          if (pointer ? pointer !== 'mouse' : matchMedia('(pointer: coarse)').matches) return
           if (controls.quiet && (e.target as Element).closest('.prose,.editor textarea')) e.preventDefault()
         }}
         className={

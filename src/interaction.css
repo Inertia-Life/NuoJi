@@ -181,8 +181,15 @@
   }
 }
 /* Selection feedback */
-.quiet-selection :is(.prose, .editor textarea) {
-  -webkit-touch-callout: none;
+@media (any-pointer: coarse) {
+  .quiet-selection :is(.prose, .editor textarea) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .selection-tool {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
 }
 ::highlight(nuoji-selection) {
   background: #afead4;

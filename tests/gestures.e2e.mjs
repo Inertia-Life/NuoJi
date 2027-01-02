@@ -14,7 +14,7 @@ try {
   const tap = (name) => button(name).tap()
   const title = p.locator('.title-row h1')
   const cards = () => p.evaluate(() => JSON.parse(localStorage.getItem('nuoji.library.v1'))[0].cards)
-  async function swipe(dx, dy = 0) {
+  async function swipe(dx, dy = 0, backTo) {
     const start = dx > 0 ? 90 : 270
     const touch = (type, n) =>
       client.send('Input.dispatchTouchEvent', {
@@ -23,7 +23,38 @@ try {
       })
     await touch('touchStart', 0)
     for (let i = 1; i <= 5; i++) await touch('touchMove', i / 5)
-    const grade = await p.locator('.paper').getAttribute('data-grade')
+    const feedback = () =>
+      p.locator('.paper').evaluate((el) => {
+        const workspace = el.closest('.workspace')
+        const badge = getComputedStyle(workspace, '::after')
+        return {
+          grade: el.getAttribute('data-grade'),
+          ready: el.hasAttribute('data-ready'),
+          progress: parseFloat(workspace.style.getPropertyValue('--swipe-progress')),
+          text: badge.content,
+          fill: badge.backgroundImage,
+          animation: badge.animationName,
+        }
+      })
+    const { grade, ready, progress, text, fill, animation } = await feedback()
+    if (Math.abs(dx) >= 150) {
+      assert.equal(ready, true)
+      assert.equal(progress, 100)
+      assert.equal(fill, 'none')
+      assert.equal(animation, 'swipe-ready')
+      assert.match(text, dx < 0 ? /松手记住/ : /松手标记不确定/)
+    } else if (grade) {
+      assert.equal(ready, false)
+      assert.ok(progress > 0 && progress < 100)
+      assert.match(fill, /gradient/)
+      assert.match(text, dx < 0 ? /继续左滑/ : /继续右滑/)
+    }
+    if (backTo !== undefined) {
+      await touch('touchMove', backTo / dx)
+      const reversed = await feedback()
+      assert.ok(!reversed.ready)
+      assert.match(reversed.text, /继续/)
+    }
     await touch('touchEnd', 1)
     await p.waitForTimeout(460)
     return grade
@@ -37,6 +68,10 @@ try {
   assert.equal(await swipe(-22, 6), null)
   assert.equal(await swipe(29), null)
   assert.equal(await swipe(-72), 'yes')
+  assert.equal(await swipe(65), 'no')
+  assert.equal(await swipe(-155, 0, -63), 'yes')
+  assert.equal(await swipe(155, 0, 64), 'no')
+  assert.deepEqual((await cards())[0].review, a.review)
   assert.equal(await title.innerText(), a.title)
   assert.equal(await swipe(165), 'no')
   assert.equal(await title.innerText(), b.title)

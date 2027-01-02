@@ -95,7 +95,9 @@ export function KeySettings() {
         <input type="checkbox" checked={quiet} onChange={() => save({ quiet: !quiet, bindings })} />
         隐藏浏览器划词工具
       </label>
-      <p>仅作用于卡片正文和编辑区。部分系统菜单和浏览器扩展需要在设备上单独关闭。</p>
+      <p>
+        触屏长按选词，拖动两端手柄调整范围。开启后遮盖按钮会避开选区，部分系统菜单和浏览器扩展仍可能出现。
+      </p>
       <div>
         <b>快捷键</b>
         <button className="ghost" type="button" onClick={() => save({ quiet, bindings: defaults })}>

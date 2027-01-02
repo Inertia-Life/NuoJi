@@ -49,17 +49,25 @@ export function useStudySwipe(
   })
   useLayoutEffect(() => {
     if (!enabled) return
-    const paper = root.current?.querySelector<HTMLElement>('.paper')
-    if (!paper) return
+    const workspace = root.current
+    const paper = workspace?.querySelector<HTMLElement>('.paper')
+    if (!workspace || !paper) return
     const node = paper
-    let drag: { x: number; y: number; dx: number; start: number } | undefined
+    const style = workspace.style
+    let drag:
+      { x: number; y: number; dx: number; start: number; deadZone: number; threshold: number } | undefined
     let timer = 0
     let busy = false
     let suppressUntil = 0
-    function clear() {
-      drag = undefined
+    function resetFeedback() {
+      style.removeProperty('--swipe-progress')
       node.style.removeProperty('--swipe')
       node.removeAttribute('data-grade')
+      node.removeAttribute('data-ready')
+    }
+    function clear() {
+      drag = undefined
+      resetFeedback()
       node.classList.remove('swiping', 'graded')
     }
     function start(e: TouchEvent) {
@@ -77,7 +85,15 @@ export function useStudySwipe(
       if (box && box.scrollWidth > box.clientWidth + 2) return
       const { clientX: x, clientY: y } = e.touches[0]
       if (x < 20 || x > innerWidth - 20) return
-      drag = { x, y, dx: 0, start: performance.now() }
+      const width = node.clientWidth
+      drag = {
+        x,
+        y,
+        dx: 0,
+        start: performance.now(),
+        deadZone: Math.min(56, width * 0.13),
+        threshold: Math.min(136, width * 0.27),
+      }
     }
     function move(e: TouchEvent) {
       if (!drag) return
@@ -91,20 +107,21 @@ export function useStudySwipe(
       e.preventDefault()
       drag.dx = dx
       node.classList.add('swiping')
-      const deadZone = Math.min(56, node.clientWidth * 0.13)
-      if (Math.abs(dx) < deadZone) {
-        delete node.dataset.grade
-        node.style.removeProperty('--swipe')
-        return
-      }
+      const { deadZone, threshold } = drag
+      const distance = Math.abs(dx)
+      if (distance < deadZone) return resetFeedback()
+      const progress = Math.min(1, (distance - deadZone) / (threshold - deadZone))
+      style.setProperty('--swipe-progress', progress * 100 + '%')
       node.dataset.grade = dx < 0 ? 'yes' : 'no'
-      node.style.setProperty('--swipe', (dx - Math.sign(dx) * deadZone) * 0.82 + 'px')
+      node.toggleAttribute('data-ready', distance >= threshold)
+      node.style.setProperty('--swipe', Math.sign(dx) * (distance - deadZone) * 0.82 + 'px')
     }
     function end() {
       if (!drag) return
       const { dx } = drag
       drag = undefined
-      if (Math.abs(dx) < Math.min(136, node.clientWidth * 0.27)) return clear()
+      // The release action and the solid badge must agree even after reversing.
+      if (!node.hasAttribute('data-ready') || !window.getSelection()?.isCollapsed) return clear()
       const ok = dx < 0
       suppressUntil = performance.now() + 410
       busy = true
